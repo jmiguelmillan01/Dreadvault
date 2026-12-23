@@ -1,0 +1,50 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/Main.gd" id="1_main_script"]
+[ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="2_player_scene"]
+[ext_resource type="PackedScene" path="res://scenes/HUD.tscn" id="3_hud_scene"]
+
+[sub_resource type="Environment" id="Environment_gothic"]
+background_mode = 1
+background_color = Color(0.031, 0.027, 0.042, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.11, 0.1, 0.15, 1)
+ambient_light_energy = 0.32
+tonemap_mode = 2
+glow_enabled = true
+glow_intensity = 0.65
+glow_bloom = 0.18
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.04, 0.036, 0.055, 1)
+fog_density = 1.0
+fog_depth_begin = 18.0
+fog_depth_end = 36.0
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_gothic")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.469846, 0.32899, 0, 0.573576, 0.819152, -0.573576, -0.67101, 0.469846, 0, 12, 0)
+light_color = Color(0.48, 0.54, 0.68, 1)
+light_energy = 0.25
+shadow_enabled = true
+
+[node name="RoomContainer" type="Node3D" parent="."]
+
+[node name="Player" parent="." instance=ExtResource("2_player_scene")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 5)
+
+[node name="CameraRig" type="Node3D" parent="."]
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+transform = Transform3D(0.707107, -0.5, 0.5, 0, 0.707107, 0.707107, -0.707107, -0.5, 0.5, 9.5, 13.435, 9.5)
+current = true
+fov = 38.0
+near = 0.2
+far = 120.0
+
+[node name="HUD" parent="." instance=ExtResource("3_hud_scene")]

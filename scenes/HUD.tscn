@@ -1,0 +1,479 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/HUD.gd" id="1_hud_script"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
+bg_color = Color(0.1, 0.08, 0.11, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.36, 0.28, 0.22, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.68, 0.13, 0.13, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dash_bg"]
+bg_color = Color(0.09, 0.08, 0.11, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.3, 0.33, 0.4, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dash_fill"]
+bg_color = Color(0.32, 0.54, 0.72, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_fill"]
+bg_color = Color(0.84, 0.14, 0.18, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_banner"]
+bg_color = Color(0.07, 0.06, 0.09, 0.84)
+border_width_top = 2
+border_width_bottom = 2
+border_color = Color(0.58, 0.43, 0.2, 0.9)
+content_margin_left = 28.0
+content_margin_top = 10.0
+content_margin_right = 28.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gameover"]
+bg_color = Color(0.09, 0.06, 0.08, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.62, 0.16, 0.14, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 36.0
+content_margin_top = 28.0
+content_margin_right = 36.0
+content_margin_bottom = 28.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_victory"]
+bg_color = Color(0.08, 0.06, 0.12, 0.96)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.92, 0.7, 0.24, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 36.0
+content_margin_top = 28.0
+content_margin_right = 36.0
+content_margin_bottom = 28.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn"]
+bg_color = Color(0.42, 0.11, 0.11, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.76, 0.56, 0.28, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+content_margin_left = 20.0
+content_margin_top = 10.0
+content_margin_right = 20.0
+content_margin_bottom = 10.0
+
+[node name="HUD" type="CanvasLayer"]
+process_mode = 3
+script = ExtResource("1_hud_script")
+
+[node name="LowHPVignette" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.62, 0.04, 0.06, 0)
+
+[node name="ScreenFlashRect" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 0.1, 0.1, 0)
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 18
+
+[node name="TopLeft" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HPBar" type="ProgressBar" parent="MarginContainer/TopLeft"]
+custom_minimum_size = Vector2(300, 28)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+value = 100.0
+show_percentage = false
+
+[node name="HPLabel" type="Label" parent="MarginContainer/TopLeft/HPBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.96, 0.92, 0.86, 1)
+theme_override_font_sizes/font_size = 14
+text = "VIDA  100 / 100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DashBar" type="ProgressBar" parent="MarginContainer/TopLeft"]
+custom_minimum_size = Vector2(300, 18)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_dash_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_dash_fill")
+value = 100.0
+show_percentage = false
+
+[node name="DashLabel" type="Label" parent="MarginContainer/TopLeft/DashBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "DASH LISTO [ESPACIO]"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StatsLabel" type="Label" parent="MarginContainer/TopLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.7, 0.62, 1)
+theme_override_font_sizes/font_size = 13
+text = "DMG: 20 | VEL: 6.0 | CRIT: 5%"
+
+[node name="ShieldLabel" type="Label" parent="MarginContainer/TopLeft"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.38, 0.9, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "◆ ESCUDO RÚNICO ACTIVO"
+
+[node name="TopRight" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="RoomLabel" type="Label" parent="MarginContainer/TopRight"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.82, 0.62, 1)
+theme_override_font_sizes/font_size = 24
+text = "PISO 1 / 50"
+horizontal_alignment = 2
+
+[node name="BiomeLabel" type="Label" parent="MarginContainer/TopRight"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.74, 0.68, 0.58, 1)
+theme_override_font_sizes/font_size = 13
+text = "Acto I — Cripta del Hierro Oxidado"
+horizontal_alignment = 2
+
+[node name="EnemiesLabel" type="Label" parent="MarginContainer/TopRight"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.36, 0.28, 1)
+theme_override_font_sizes/font_size = 15
+text = "ENEMIGOS: 3"
+horizontal_alignment = 2
+
+[node name="ControlsHint" type="Label" parent="MarginContainer"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.66, 0.62, 0.56, 0.85)
+theme_override_font_sizes/font_size = 13
+text = "WASD / Flechas: Mover   |   Clic Izq / J: Atacar   |   Espacio / Shift: Dash   |   E: Interactuar"
+
+[node name="BossBarContainer" type="VBoxContainer" parent="."]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -94.0
+offset_right = 280.0
+offset_bottom = -44.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="BossNameLabel" type="Label" parent="BossBarContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.78, 0.42, 1)
+theme_override_font_sizes/font_size = 17
+text = "EL CARCELERO DEL ABISMO"
+horizontal_alignment = 1
+
+[node name="BossHPBar" type="ProgressBar" parent="BossBarContainer"]
+custom_minimum_size = Vector2(560, 22)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_boss_fill")
+value = 100.0
+show_percentage = false
+
+[node name="BannerPanel" type="PanelContainer" parent="."]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 74.0
+offset_right = 300.0
+offset_bottom = 140.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_banner")
+
+[node name="VBox" type="VBoxContainer" parent="BannerPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="BannerTitle" type="Label" parent="BannerPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.84, 0.58, 1)
+theme_override_font_sizes/font_size = 20
+text = "PISO 1"
+horizontal_alignment = 1
+
+[node name="BannerSubtitle" type="Label" parent="BannerPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.76, 0.7, 1)
+theme_override_font_sizes/font_size = 13
+text = "Derrota a los guardianes para abrir el sello"
+horizontal_alignment = 1
+
+[node name="UpgradeOverlay" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.02, 0.05, 0.8)
+
+[node name="CenterBox" type="CenterContainer" parent="UpgradeOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="UpgradeOverlay/CenterBox"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="Label" parent="UpgradeOverlay/CenterBox/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.78, 0.44, 1)
+theme_override_font_sizes/font_size = 28
+text = "ELIGE UNA MEJORA"
+horizontal_alignment = 1
+
+[node name="SubHeader" type="Label" parent="UpgradeOverlay/CenterBox/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.72, 0.66, 1)
+theme_override_font_sizes/font_size = 14
+text = "Selecciona una reliquia del cofre (Clic o teclas 1, 2, 3)"
+horizontal_alignment = 1
+
+[node name="CardsContainer" type="HBoxContainer" parent="UpgradeOverlay/CenterBox/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="CancelButton" type="Button" parent="UpgradeOverlay/CenterBox/VBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.8, 0.75, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn")
+text = "RECHAZAR PACTO [ESC]"
+
+[node name="GameOverOverlay" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.12, 0.02, 0.03, 0.84)
+
+[node name="CenterBox" type="CenterContainer" parent="GameOverOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="GameOverOverlay/CenterBox"]
+custom_minimum_size = Vector2(460, 270)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_gameover")
+
+[node name="VBox" type="VBoxContainer" parent="GameOverOverlay/CenterBox/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Title" type="Label" parent="GameOverOverlay/CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.22, 0.18, 1)
+theme_override_font_sizes/font_size = 34
+text = "HAS CAÍDO"
+horizontal_alignment = 1
+
+[node name="SummaryLabel" type="Label" parent="GameOverOverlay/CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.82, 0.76, 1)
+theme_override_font_sizes/font_size = 15
+text = "Piso alcanzado: 1"
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="GameOverOverlay/CenterBox/Panel/VBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.98, 0.92, 0.82, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn")
+text = "REINICIAR PARTIDA [R]"
+
+[node name="VictoryOverlay" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.02, 0.09, 0.86)
+
+[node name="CenterBox" type="CenterContainer" parent="VictoryOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="VictoryOverlay/CenterBox"]
+custom_minimum_size = Vector2(520, 300)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_victory")
+
+[node name="VBox" type="VBoxContainer" parent="VictoryOverlay/CenterBox/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Title" type="Label" parent="VictoryOverlay/CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.78, 0.28, 1)
+theme_override_font_sizes/font_size = 30
+text = "¡HAS CONQUISTADO EL DREADVAULT!"
+horizontal_alignment = 1
+
+[node name="SummaryLabel" type="Label" parent="VictoryOverlay/CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.84, 0.78, 1)
+theme_override_font_sizes/font_size = 15
+text = "Has derrotado al Soberano del Piso 50"
+horizontal_alignment = 1
+
+[node name="ButtonsRow" type="HBoxContainer" parent="VictoryOverlay/CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="EndlessButton" type="Button" parent="VictoryOverlay/CenterBox/Panel/VBox/ButtonsRow"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.98, 0.92, 0.82, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn")
+text = "MODO INFINITO (PISO 51+)"
+
+[node name="NewRunButton" type="Button" parent="VictoryOverlay/CenterBox/Panel/VBox/ButtonsRow"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.98, 0.92, 0.82, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn")
+text = "NUEVA PARTIDA [R]"
+
+[node name="TransitionRect" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.015, 0.03, 0)
