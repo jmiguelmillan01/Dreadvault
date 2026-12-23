@@ -285,6 +285,9 @@ var _sfx_library: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_pool_index: int = 0
 var _ambient_player: AudioStreamPlayer = null
+var _sfx_variants: Dictionary = {}
+var _sfx_players_3d: Array[AudioStreamPlayer3D] = []
+var _sfx_pool_index_3d: int = 0
 
 
 func _ready() -> void:
@@ -378,15 +381,19 @@ func register_enemy_killed(was_boss: bool = false) -> void:
 	if was_boss:
 		bosses_defeated += 1
 		if _ambient_player != null:
-			_ambient_player.pitch_scale = 1.0
-			_ambient_player.volume_db = -21.0
+			var tw_end: Tween = create_tween()
+			tw_end.set_parallel(true)
+			tw_end.tween_property(_ambient_player, "pitch_scale", 1.0, 0.8)
+			tw_end.tween_property(_ambient_player, "volume_db", -18.5, 0.8)
 		boss_defeated.emit()
 
 
 func notify_boss_spawned(boss_name: String, max_hp: float) -> void:
 	if _ambient_player != null:
-		_ambient_player.pitch_scale = 0.78
-		_ambient_player.volume_db = -17.0
+		var tw_boss: Tween = create_tween()
+		tw_boss.set_parallel(true)
+		tw_boss.tween_property(_ambient_player, "pitch_scale", 0.78, 0.6)
+		tw_boss.tween_property(_ambient_player, "volume_db", -15.5, 0.6)
 	boss_spawned.emit(boss_name, max_hp)
 
 
@@ -670,43 +677,196 @@ func update_dash_cooldown(ready_ratio: float) -> void:
 	dash_cooldown_changed.emit(clampf(ready_ratio, 0.0, 1.0))
 
 
+const SFX_FILE_MAP: Dictionary = {
+	"footstep": "footstep_stone",
+	"footstep_stone": "footstep_stone",
+	"swing": "sword_swing_1",
+	"sword_swing_1": "sword_swing_1",
+	"swing_heavy": "sword_swing_2",
+	"sword_swing_2": "sword_swing_2",
+	"sword_swing_3": "sword_swing_3",
+	"hit": "sword_hit_bone",
+	"sword_hit_bone": "sword_hit_bone",
+	"sword_hit_armor": "sword_hit_armor",
+	"sword_hit_ghost": "sword_hit_ghost",
+	"crit_hit": "sword_crit",
+	"sword_crit": "sword_crit",
+	"dash": "dash_whoosh",
+	"dash_whoosh": "dash_whoosh",
+	"dash_shockwave": "dash_shockwave",
+	"hurt": "player_hurt",
+	"player_hurt": "player_hurt",
+	"heal": "heal_chime",
+	"heal_chime": "heal_chime",
+	"shield_break": "shield_block",
+	"shield_block": "shield_block",
+	"bow_draw": "bow_draw",
+	"arrow_shoot": "arrow_shoot",
+	"arrow_hit": "arrow_hit",
+	"skeleton_rattle": "skeleton_rattle",
+	"necro_chant": "necro_chant",
+	"magic_cast": "magic_cast",
+	"fire_volley": "fire_volley",
+	"proj_impact": "magic_impact",
+	"magic_impact": "magic_impact",
+	"brute_windup": "brute_windup",
+	"boss_windup": "boss_windup",
+	"boss_slam": "heavy_slam",
+	"heavy_slam": "heavy_slam",
+	"wraith_swoosh": "wraith_swoosh",
+	"enemy_spawn": "enemy_spawn",
+	"enemy_telegraph": "skeleton_rattle",
+	"enemy_die": "skeleton_die",
+	"skeleton_die": "skeleton_die",
+	"armor_die": "armor_die",
+	"wraith_die": "wraith_die",
+	"boss_phase2": "boss_phase2",
+	"boss_die": "boss_die",
+	"trap_snap": "trap_snap",
+	"chest_open": "chest_open",
+	"chest_epic_open": "chest_epic_open",
+	"door_unlock": "door_unlock",
+	"shrine_pact": "shrine_pact",
+	"upgrade_pick": "upgrade_pick",
+	"card_hover": "card_hover",
+	"descend_portal": "descend_portal",
+	"victory_fanfare": "victory_fanfare",
+	"heartbeat": "heartbeat",
+	"enemy_hurt_bone": "enemy_hurt_bone",
+	"enemy_hurt_ghost": "enemy_hurt_ghost",
+	"heavy_step": "heavy_step",
+	"bone_step": "bone_step",
+	"boss_roar": "boss_roar",
+	"room_clear": "room_clear",
+}
+
+const SFX_VOLUME_DB: Dictionary = {
+	# Mix hierarchy: player feedback (hits/crits/hurt) loudest, enemy actions mid, footsteps/UI subtle.
+	"footstep_stone": -12.0,
+	"bone_step": -13.0,
+	"heavy_step": -8.0,
+	"card_hover": -11.0,
+	"bow_draw": -8.0,
+	"skeleton_rattle": -8.0,
+	"enemy_spawn": -11.0,
+	"enemy_hurt_bone": -7.0,
+	"enemy_hurt_ghost": -9.0,
+	"sword_swing_1": -8.5,
+	"sword_swing_2": -8.0,
+	"sword_swing_3": -5.5,
+	"arrow_shoot": -7.5,
+	"arrow_hit": -5.5,
+	"sword_hit_bone": -2.5,
+	"sword_hit_armor": -1.5,
+	"sword_hit_ghost": -2.5,
+	"sword_crit": 0.0,
+	"player_hurt": -4.5,
+	"shield_block": -4.0,
+	"trap_snap": -3.5,
+	"skeleton_die": -4.0,
+	"armor_die": -4.0,
+	"wraith_die": -4.5,
+	"magic_impact": -4.5,
+	"fire_volley": -4.5,
+	"boss_windup": -4.0,
+	"heavy_slam": -3.0,
+	"boss_phase2": -6.5,
+	"boss_roar": -3.5,
+	"boss_die": -2.5,
+	"door_unlock": -9.0,
+	"descend_portal": -5.5,
+	"room_clear": -6.0,
+	"victory_fanfare": -4.0,
+	"heartbeat": -7.0,
+}
+
+
+
 func play_sfx(sfx_name: String, pitch_variance: float = 0.08) -> void:
-	if not _sfx_library.has(sfx_name) or _sfx_players.is_empty():
+	var key: String = SFX_FILE_MAP.get(sfx_name, sfx_name) as String
+	if not _sfx_library.has(key) or _sfx_players.is_empty():
 		return
 	var player: AudioStreamPlayer = _sfx_players[_sfx_pool_index]
 	_sfx_pool_index = (_sfx_pool_index + 1) % _sfx_players.size()
-	player.stream = _sfx_library[sfx_name]
+	player.stream = _pick_stream(key)
 	player.pitch_scale = 1.0 + randf_range(-pitch_variance, pitch_variance)
-	player.volume_db = -8.0
+	player.volume_db = SFX_VOLUME_DB.get(key, -6.5) as float
 	player.play()
 
 
+func _pick_stream(key: String) -> AudioStream:
+	var variants: Array = _sfx_variants.get(key, []) as Array
+	if variants.is_empty():
+		return _sfx_library[key] as AudioStream
+	return variants[randi() % variants.size()] as AudioStream
+
+
+func play_sfx_at(sfx_name: String, world_pos: Vector3, pitch_variance: float = 0.08) -> void:
+	# Positional sound: pans left/right with where the action is on screen and fades with distance.
+	var key: String = SFX_FILE_MAP.get(sfx_name, sfx_name) as String
+	if not _sfx_library.has(key) or _sfx_players_3d.is_empty():
+		return
+	var p3: AudioStreamPlayer3D = _sfx_players_3d[_sfx_pool_index_3d]
+	_sfx_pool_index_3d = (_sfx_pool_index_3d + 1) % _sfx_players_3d.size()
+	p3.global_position = world_pos + Vector3(0.0, 1.0, 0.0)
+	p3.stream = _pick_stream(key)
+	p3.pitch_scale = 1.0 + randf_range(-pitch_variance, pitch_variance)
+	p3.volume_db = SFX_VOLUME_DB.get(key, -6.5) as float
+	p3.play()
+
+
 func _init_audio_pool() -> void:
-	for i: int in range(10):
+	for j: int in range(16):
+		var p3: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+		p3.process_mode = Node.PROCESS_MODE_ALWAYS
+		p3.unit_size = 18.0
+		p3.max_distance = 0.0
+		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		p3.panning_strength = 0.85
+		add_child(p3)
+		_sfx_players_3d.append(p3)
+
+	for i: int in range(14):
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		p.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(p)
 		_sfx_players.append(p)
 
-	var sound_names: Array[String] = [
-		"footstep", "swing", "swing_heavy", "hit", "crit_hit", "dash", "dash_shockwave",
-		"hurt", "heal", "enemy_spawn", "enemy_die", "boss_die", "boss_phase2",
-		"enemy_telegraph", "chest_open", "chest_epic_open", "door_unlock", "upgrade_pick",
-		"arrow_shoot", "magic_cast", "proj_impact", "boss_slam", "trap_snap",
-		"shrine_pact", "shield_break", "victory_fanfare"
-	]
-	for sname: String in sound_names:
-		var loaded: AudioStream = _try_load_custom_audio(sname)
-		if loaded != null:
-			_sfx_library[sname] = loaded
-		else:
-			_sfx_library[sname] = _generate_retro_sfx(sname)
+	var unique_files: Dictionary = {}
+	for v: Variant in SFX_FILE_MAP.values():
+		unique_files[str(v)] = true
 
-	# Dark Gothic Ambient Crypt Drone (looping subtly in background)
+	for fname_var: Variant in unique_files.keys():
+		var fname: String = str(fname_var)
+		var loaded: AudioStream = _try_load_custom_audio(fname)
+		if loaded != null:
+			_sfx_library[fname] = loaded
+			# Extra recorded variations (name_v2, name_v3...) are cycled randomly to avoid repetition fatigue
+			var variants: Array = [loaded]
+			for suffix: String in ["_v2", "_v3", "_v4"]:
+				var extra: AudioStream = _try_load_custom_audio(fname + suffix)
+				if extra != null:
+					variants.append(extra)
+			if variants.size() > 1:
+				_sfx_variants[fname] = variants
+		else:
+			_sfx_library[fname] = _generate_retro_sfx(fname)
+
+	# Dark Gothic Ambient Crypt Wind & Resonance (seamless loop)
 	_ambient_player = AudioStreamPlayer.new()
 	_ambient_player.process_mode = Node.PROCESS_MODE_ALWAYS
-	_ambient_player.volume_db = -21.0
-	_ambient_player.stream = _generate_crypt_ambient()
+	_ambient_player.volume_db = -18.5
+	var amb_stream: AudioStream = _try_load_custom_audio("crypt_ambient")
+	if amb_stream is AudioStreamWAV:
+		var amb_wav: AudioStreamWAV = amb_stream as AudioStreamWAV
+		amb_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		amb_wav.loop_begin = 0
+		amb_wav.loop_end = int(amb_wav.get_length() * float(amb_wav.mix_rate))
+		_ambient_player.stream = amb_wav
+	elif amb_stream != null:
+		_ambient_player.stream = amb_stream
+	else:
+		_ambient_player.stream = _generate_crypt_ambient()
 	add_child(_ambient_player)
 	_ambient_player.play()
 

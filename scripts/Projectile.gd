@@ -134,6 +134,6 @@ func _on_body_entered(body: Node3D) -> void:
 
 
 func _impact_and_free() -> void:
-	GameManager.play_sfx("proj_impact", 0.14)
+	GameManager.play_sfx_at("arrow_hit" if _style == "arrow" else "magic_impact", global_position, 0.12)
 	VFX.spawn_burst(global_position - Vector3(0.0, 0.55, 0.0), _trail_color, 6, 1.1, 0.09)
 	queue_free()

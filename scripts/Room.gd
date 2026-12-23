@@ -45,6 +45,8 @@ var _player_ref: Player = null
 var _biome_mote_color: Color = Color(0.95, 0.62, 0.30, 0.55)
 var _ambient_mote_timer: float = 0.45
 var _exit_prompt_time: float = 0.0
+var _portal_veil: MeshInstance3D = null
+var _portal_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
@@ -65,6 +67,8 @@ func _process(delta: float) -> void:
 	if exit_prompt.visible:
 		_exit_prompt_time += delta
 		exit_prompt.position.y = 2.6 + sin(_exit_prompt_time * 4.2) * 0.08
+	if _portal_veil != null and _portal_veil.visible and _portal_mat != null:
+		_portal_mat.albedo_color.a = 0.24 + sin(Time.get_ticks_msec() * 0.005) * 0.07
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -74,6 +78,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_player_at_exit = false
 		exit_prompt.visible = false
+		if _player_ref != null and is_instance_valid(_player_ref):
+			_player_ref.play_interact_anim()
+		GameManager.play_sfx("descend_portal", 0.04)
 		GameManager.request_next_room()
 
 
@@ -203,7 +210,9 @@ func _on_enemy_died(enemy: Enemy) -> void:
 	_alive_enemies.erase(enemy)
 	GameManager.set_enemies_remaining(_alive_enemies.size())
 	if _alive_enemies.is_empty() and not _is_cleared:
-		_clear_room()
+		# Deferred: this runs inside a physics callback (sword hitbox), where changing collision shapes is illegal
+		_is_cleared = true
+		_clear_room.call_deferred()
 
 
 func _clear_room() -> void:
@@ -221,20 +230,40 @@ func _spawn_chest() -> void:
 
 
 func _lock_exit_door() -> void:
-	portcullis_shape.disabled = false
+	portcullis_shape.set_deferred("disabled", false)
 	exit_light.light_color = Color(0.75, 0.14, 0.12, 1.0)
 	exit_light.light_energy = 1.4
 	exit_prompt.visible = false
+	if _portal_veil != null:
+		_portal_veil.visible = false
 
 
 func _unlock_exit_door() -> void:
-	portcullis_shape.disabled = true
+	portcullis_shape.set_deferred("disabled", true)
 	var door_pos: Vector3 = exit_door_root.global_position
+	GameManager.play_sfx("room_clear", 0.0)
 	GameManager.request_camera_shake(0.14, 0.28)
 	VFX.spawn_dust(door_pos + Vector3(-0.7, 0.0, 0.3), Color(0.55, 0.50, 0.45, 0.65), 3)
 	VFX.spawn_dust(door_pos + Vector3(0.7, 0.0, 0.3), Color(0.55, 0.50, 0.45, 0.65), 3)
 	VFX.spawn_ring(door_pos + Vector3(0.0, 0.0, 0.4), Color(0.28, 0.92, 0.64, 0.85), 2.4, 0.48)
 	VFX.spawn_rising_motes(door_pos + Vector3(0.0, 0.2, 0.3), Color(0.32, 0.96, 0.68, 0.95), 12, 2.6)
+
+	if _portal_veil == null:
+		_portal_veil = MeshInstance3D.new()
+		var qm: QuadMesh = QuadMesh.new()
+		qm.size = Vector2(2.05, 2.65)
+		_portal_veil.mesh = qm
+		_portal_mat = StandardMaterial3D.new()
+		_portal_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_portal_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_portal_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_portal_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_portal_mat.albedo_color = Color(0.22, 0.94, 0.64, 0.0)
+		_portal_veil.material_override = _portal_mat
+		_portal_veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_portal_veil.position = Vector3(0.0, 1.35, 0.08)
+		exit_door_root.add_child(_portal_veil)
+	_portal_veil.visible = true
 
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)

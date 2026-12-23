@@ -8,7 +8,7 @@
 [ext_resource type="Material" path="res://assets/materials/mat_torch_flame.tres" id="6_flame_mat"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
-size = Vector3(16, 0.2, 16)
+size = Vector3(17, 1.2, 17)
 
 [sub_resource type="BoxMesh" id="BoxMesh_floor"]
 size = Vector3(16, 0.2, 16)
@@ -53,6 +53,9 @@ albedo_color = Color(0.015, 0.012, 0.02, 1)
 [sub_resource type="BoxMesh" id="BoxMesh_void"]
 size = Vector3(2.1, 2.5, 0.15)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_door_back"]
+size = Vector3(2.8, 3.0, 0.8)
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_gate"]
 size = Vector3(2, 2.5, 0.4)
 
@@ -78,7 +81,7 @@ room_title = "Salón de Columnas"
 [node name="Geometry" type="Node3D" parent="."]
 
 [node name="Floor" type="StaticBody3D" parent="Geometry"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0)
 collision_layer = 1
 collision_mask = 0
 
@@ -86,6 +89,7 @@ collision_mask = 0
 shape = SubResource("BoxShape3D_floor")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Geometry/Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 material_override = ExtResource("3_floor_mat")
 mesh = SubResource("BoxMesh_floor")
 
@@ -224,6 +228,14 @@ mesh = SubResource("BoxMesh_arch_top")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -0.5)
 material_override = SubResource("StandardMaterial3D_void")
 mesh = SubResource("BoxMesh_void")
+
+[node name="DoorBackWall" type="StaticBody3D" parent="ExitDoor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -0.65)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ExitDoor/DoorBackWall"]
+shape = SubResource("BoxShape3D_door_back")
 
 [node name="Portcullis" type="StaticBody3D" parent="ExitDoor"]
 collision_layer = 1

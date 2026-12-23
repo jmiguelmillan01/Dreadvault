@@ -1,7 +1,7 @@
 [gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/Enemy.gd" id="1_enemy_script"]
-[ext_resource type="PackedScene" path="res://assets/models/characters/enemy_necromancer.glb" id="2_glb"]
+[ext_resource type="PackedScene" path="res://assets/models/characters/enemy_necromancer_anim.glb" id="2_glb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_e"]
 radius = 0.44
@@ -36,6 +36,7 @@ shape = SubResource("CapsuleShape3D_e")
 [node name="VisualRoot" type="Node3D" parent="."]
 
 [node name="Model" parent="VisualRoot" instance=ExtResource("2_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="HealthBar3D" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.35, 0)

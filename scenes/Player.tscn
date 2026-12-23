@@ -1,7 +1,7 @@
 [gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/Player.gd" id="1_player_script"]
-[ext_resource type="PackedScene" path="res://assets/models/characters/hero_player.glb" id="2_hero_glb"]
+[ext_resource type="PackedScene" path="res://assets/models/characters/hero_player_anim.glb" id="2_hero_glb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.42
@@ -31,6 +31,7 @@ shape = SubResource("CapsuleShape3D_body")
 [node name="VisualRoot" type="Node3D" parent="."]
 
 [node name="HeroModel" parent="VisualRoot" instance=ExtResource("2_hero_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="SlashArc" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, -1.15)

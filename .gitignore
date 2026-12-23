@@ -4,3 +4,5 @@
 export_templates/
 *.blend1
 _tmp_*
+__pycache__/
+*.pyc

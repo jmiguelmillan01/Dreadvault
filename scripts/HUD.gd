@@ -395,6 +395,7 @@ func _build_card(opt: Dictionary, hotkey_num: int, is_shrine: bool, index: int) 
 
 	# --- Hover lift & staggered pop-in animation (works while paused) ---
 	btn.mouse_entered.connect(func() -> void:
+		GameManager.play_sfx("card_hover", 0.06)
 		var tw_h: Tween = btn.create_tween()
 		tw_h.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		tw_h.tween_property(btn, "scale", Vector2(1.06, 1.06), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

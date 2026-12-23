@@ -36,6 +36,8 @@ var _boss_title: String = ""
 
 var _model_node: Node3D = null
 var _weapon_arm: Node3D = null
+var _anim_player: AnimationPlayer = null
+var _active_anim: String = ""
 var _state: State = State.IDLE
 var _state_timer: float = 0.0
 var _target: Player = null
@@ -44,7 +46,8 @@ var _has_dealt_hit: bool = false
 
 var _meshes: Array[MeshInstance3D] = []
 var _flash_material: StandardMaterial3D
-var _telegraph_material: StandardMaterial3D
+var _rim_windup_overlay: ShaderMaterial = null
+var _rim_phase2_overlay: ShaderMaterial = null
 var _is_flashing: bool = false
 
 # Exaggerated procedural animation & situational VFX state
@@ -67,7 +70,13 @@ func _ready() -> void:
 		_model_node = visual_root
 	_base_model_y = _model_node.position.y
 	_weapon_arm = visual_root.find_child("WeaponArm", true, false) as Node3D
+	_anim_player = visual_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_configure_animation_player()
 	_collect_meshes(visual_root)
+
+	var shadow: ContactShadow = ContactShadow.new()
+	add_child(shadow)
+	shadow.setup(_model_node, 1.05 if is_boss else (0.80 if archetype == "brute" else 0.58))
 
 	_flash_material = StandardMaterial3D.new()
 	_flash_material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
@@ -75,11 +84,9 @@ func _ready() -> void:
 	_flash_material.emission = Color(1.0, 1.0, 1.0, 1.0)
 	_flash_material.emission_energy_multiplier = 2.0
 
-	_telegraph_material = StandardMaterial3D.new()
-	_telegraph_material.albedo_color = Color(0.95, 0.22, 0.12, 1.0)
-	_telegraph_material.emission_enabled = true
-	_telegraph_material.emission = Color(1.0, 0.25, 0.08, 1.0)
-	_telegraph_material.emission_energy_multiplier = 1.35
+	# Glowing Fresnel rim overlays preserve full armor/bone textures while clearly telegraphing danger!
+	_rim_windup_overlay = VFX.create_rim_overlay(Color(1.0, 0.32, 0.08, 0.95), 2.7, 22.0, 1.75)
+	_rim_phase2_overlay = VFX.create_rim_overlay(Color(1.0, 0.14, 0.18, 0.78), 3.0, 10.0, 1.45)
 
 	_update_health_bar()
 
@@ -277,8 +284,10 @@ func take_damage(amount: float, knockback_impulse: Vector3) -> void:
 	_knockback_velocity = Vector3(knockback_impulse.x, 0.0, knockback_impulse.z) * _knockback_resist
 	_update_health_bar()
 	_trigger_hit_flash()
-	_trigger_hit_recoil()
+	_trigger_hit_recoil(knockback_impulse)
 	VFX.spawn_burst(global_position, _get_hit_spark_color(), 8, 1.7, 0.12)
+	if current_health > 0.0:
+		GameManager.play_sfx_at("enemy_hurt_ghost" if archetype == "wraith" else "enemy_hurt_bone", global_position, 0.12)
 
 	if is_boss:
 		if not _phase_two and current_health > 0.0 and current_health <= max_health * 0.5:
@@ -299,9 +308,20 @@ func _play_spawn_entrance() -> void:
 	var radius: float = 3.2 if is_boss else 1.6
 	VFX.spawn_ring(global_position, ring_color, radius, 0.44 if is_boss else 0.32)
 	VFX.spawn_rising_motes(global_position, ring_color.lightened(0.2), 14 if is_boss else 6, 2.2 if is_boss else 1.4)
-	GameManager.play_sfx("enemy_spawn", 0.14)
+	GameManager.play_sfx_at("enemy_spawn", global_position, 0.14)
+	if is_boss:
+		GameManager.play_sfx_at("boss_roar", global_position, 0.02)
+		GameManager.request_camera_shake(0.30, 0.45)
 
 	_pose_lock_timer = 0.40 if is_boss else 0.30
+	if _anim_player != null:
+		_model_node.scale = Vector3(0.15, 0.15, 0.15)
+		_model_node.position.y = _base_model_y
+		var start_anim: String = "Attack_Roar" if (is_boss and _anim_player.has_animation("Attack_Roar")) else "Idle"
+		_play_skeletal_anim(start_anim, 0.0, 1.4 if start_anim == "Attack_Roar" else 1.0, true)
+		var tw_skel: Tween = create_tween()
+		tw_skel.tween_property(_model_node, "scale", Vector3.ONE, 0.36 if is_boss else 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		return
 	_model_node.scale = Vector3(0.08, 1.75, 0.08)
 	_model_node.position.y = _base_model_y + (0.9 if is_boss else 0.45)
 	var tw: Tween = create_tween()
@@ -310,16 +330,75 @@ func _play_spawn_entrance() -> void:
 	tw.tween_property(_model_node, "position:y", _base_model_y, 0.30 if is_boss else 0.24).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 
+func _configure_animation_player() -> void:
+	if _anim_player == null:
+		return
+	for anim_name: String in _anim_player.get_animation_list():
+		var anim: Animation = _anim_player.get_animation(anim_name)
+		if anim == null:
+			continue
+		if anim_name == "Idle" or anim_name == "Walk":
+			anim.loop_mode = Animation.LOOP_LINEAR
+		else:
+			anim.loop_mode = Animation.LOOP_NONE
+	_play_skeletal_anim("Idle", 0.0, 1.0, true)
+
+
+func _play_skeletal_anim(anim_name: String, blend: float = 0.14, speed: float = 1.0, force_restart: bool = false) -> bool:
+	if _anim_player == null or not _anim_player.has_animation(anim_name):
+		return false
+	if not force_restart and _active_anim == anim_name and _anim_player.is_playing():
+		_anim_player.speed_scale = speed
+		return true
+	_active_anim = anim_name
+	_anim_player.play(anim_name, blend, speed)
+	return true
+
+
+func _get_next_attack_anim_info() -> Dictionary:
+	var next_counter: int = _attack_counter + 1
+	match archetype:
+		"skeleton":
+			return {"name": "Attack_Sword", "strike": 0.50}
+		"archer":
+			return {"name": "Attack_Bow", "strike": 0.72}
+		"necromancer":
+			return {"name": "Attack_Cast", "strike": 0.56}
+		"brute":
+			return {"name": "Attack_Smash", "strike": 0.70}
+		"wraith":
+			return {"name": "Attack_Scythe", "strike": 0.45}
+		"boss_warden":
+			if (next_counter % 2) != 0:
+				return {"name": "Attack_Slam", "strike": 0.79}
+			return {"name": "Attack_Slash", "strike": 0.62}
+		"boss_dreadlord":
+			if (next_counter % 3) == 0:
+				return {"name": "Attack_Roar", "strike": 0.46}
+			return {"name": "Attack_Halberd", "strike": 0.60}
+		_:
+			return {"name": "", "strike": 0.5}
+
+
 func _trigger_boss_phase_two() -> void:
 	_phase_two = true
 	_pose_lock_timer = 0.45
-	GameManager.play_sfx("boss_phase2", 0.0)
+	GameManager.play_sfx_at("boss_phase2", global_position, 0.0)
 	GameManager.request_camera_shake(0.45, 0.40)
 	GameManager.request_hitstop(0.06)
 	VFX.spawn_ring(global_position, Color(1.0, 0.22, 0.14, 0.9), 5.4, 0.50)
 	VFX.spawn_burst(global_position, Color(1.0, 0.35, 0.15, 1.0), 20, 2.8, 0.17)
 	VFX.spawn_rising_motes(global_position, Color(1.0, 0.45, 0.18, 1.0), 18, 3.2)
 	GameManager.banner_requested.emit(_boss_title, "¡FASE II — FURIA DESATADA!")
+	_refresh_overlay()
+
+	if _anim_player != null:
+		_pose_lock_timer = 0.85
+		if _anim_player.has_animation("Attack_Roar"):
+			_play_skeletal_anim("Attack_Roar", 0.08, 1.3, true)
+		elif _anim_player.has_animation("Attack_Slam"):
+			_play_skeletal_anim("Attack_Slam", 0.08, 1.3, true)
+		return
 
 	# Dramatic boss rage roar rear-back & swell!
 	if _model_node != null:
@@ -343,6 +422,28 @@ func _update_procedural_motion(delta: float) -> void:
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
 	var is_moving: bool = horiz_speed > 0.35 and _state == State.CHASE
 	var speed_mult: float = 1.28 if _phase_two else 1.0
+
+	if _anim_player != null:
+		if _state != State.WINDUP and _state != State.ATTACK:
+			if is_moving:
+				var walk_speed: float = clampf(horiz_speed / 3.4, 0.85, 1.85) * speed_mult
+				_play_skeletal_anim("Walk", 0.16, walk_speed)
+			elif not (_state == State.COOLDOWN and _active_anim.begins_with("Attack_") and _anim_player.is_playing()):
+				_play_skeletal_anim("Idle", 0.20, speed_mult)
+		if is_moving:
+			_step_dust_timer -= delta
+			if _step_dust_timer <= 0.0:
+				if archetype == "brute" or is_boss:
+					_step_dust_timer = 0.34 if is_boss else 0.40
+					GameManager.play_sfx_at("heavy_step", global_position, 0.10)
+					VFX.spawn_dust(global_position, Color(0.48, 0.42, 0.38, 0.55), 3)
+					if is_boss:
+						GameManager.request_camera_shake(0.05, 0.08)
+				elif archetype == "skeleton" or archetype == "archer":
+					_step_dust_timer = 0.30
+					GameManager.play_sfx_at("bone_step", global_position, 0.14)
+		return
+
 	_anim_time += delta * (10.5 if is_moving else 3.8) * speed_mult
 
 	var s: float = sin(_anim_time)
@@ -423,11 +524,18 @@ func _update_procedural_motion(delta: float) -> void:
 	if animate_arm and _weapon_arm != null:
 		_weapon_arm.rotation_degrees = _weapon_arm.rotation_degrees.lerp(target_arm_rot, lerp_w)
 
-	if is_moving and (archetype == "brute" or is_boss):
+	if is_moving:
 		_step_dust_timer -= delta
 		if _step_dust_timer <= 0.0:
-			_step_dust_timer = 0.34 if is_boss else 0.40
-			VFX.spawn_dust(global_position, Color(0.48, 0.42, 0.38, 0.55), 3)
+			if archetype == "brute" or is_boss:
+				_step_dust_timer = 0.34 if is_boss else 0.40
+				GameManager.play_sfx_at("heavy_step", global_position, 0.10)
+				VFX.spawn_dust(global_position, Color(0.48, 0.42, 0.38, 0.55), 3)
+				if is_boss:
+					GameManager.request_camera_shake(0.05, 0.08)
+			elif archetype == "skeleton" or archetype == "archer":
+				_step_dust_timer = 0.30
+				GameManager.play_sfx_at("bone_step", global_position, 0.14)
 
 
 func _update_ambient_vfx(delta: float) -> void:
@@ -458,17 +566,45 @@ func _will_next_attack_slam() -> bool:
 func _enter_windup() -> void:
 	_state = State.WINDUP
 	_state_timer = _windup_duration * (0.78 if _phase_two else 1.0)
-	GameManager.play_sfx("enemy_telegraph", 0.1)
-	if not _is_flashing:
-		_apply_material_override(_telegraph_material)
+	match archetype:
+		"archer":
+			GameManager.play_sfx_at("bow_draw", global_position, 0.08)
+		"necromancer":
+			GameManager.play_sfx_at("necro_chant", global_position, 0.08)
+		"brute":
+			GameManager.play_sfx_at("brute_windup", global_position, 0.07)
+		"boss_warden", "boss_dreadlord":
+			GameManager.play_sfx_at("boss_windup", global_position, 0.06)
+		"wraith":
+			GameManager.play_sfx_at("wraith_swoosh", global_position, 0.10)
+		_:
+			GameManager.play_sfx_at("skeleton_rattle", global_position, 0.10)
+	_refresh_overlay()
 
 	var is_heavy_slam: bool = _aoe_radius > 0.0 and _will_next_attack_slam()
+	var aim_dir: Vector3 = (_target.global_position - global_position) if (_target != null and is_instance_valid(_target)) else -visual_root.global_transform.basis.z
+	aim_dir.y = 0.0
 	if is_heavy_slam:
 		VFX.spawn_telegraph_zone(global_position, _aoe_radius, _state_timer)
+	elif is_boss:
+		VFX.spawn_ring(global_position, Color(1.0, 0.36, 0.14, 0.85), 2.5, _state_timer)
+		VFX.spawn_rising_motes(global_position, Color(1.0, 0.48, 0.16, 0.9), 5, 2.0)
+	elif archetype == "archer" and aim_dir.length_squared() > 0.01:
+		VFX.spawn_aim_line(global_position, aim_dir, 9.5, Color(0.38, 1.0, 0.50, 0.52), _state_timer)
 	elif archetype == "necromancer":
 		VFX.spawn_ring(global_position, Color(0.24, 0.95, 0.45, 0.72), 1.8, _state_timer)
+		VFX.spawn_rising_motes(global_position, Color(0.30, 1.0, 0.52, 0.9), 4, 1.8)
 
-	# Exaggerated anticipation coil-back & squash!
+	# Skeletal models play synchronized rigged attack animation synced so strike lands cleanly on state transition!
+	if _anim_player != null:
+		var atk_info: Dictionary = _get_next_attack_anim_info()
+		var atk_anim: String = str(atk_info["name"])
+		var strike_sec: float = float(atk_info["strike"])
+		var anim_speed: float = clampf(strike_sec / maxf(_state_timer, 0.15), 0.65, 2.0)
+		if _play_skeletal_anim(atk_anim, 0.08, anim_speed, true):
+			return
+
+	# Exaggerated anticipation coil-back & squash for non-rigged procedural fallback!
 	if _model_node != null:
 		if _pose_tween != null and _pose_tween.is_running():
 			_pose_tween.kill()
@@ -476,9 +612,16 @@ func _enter_windup() -> void:
 		_pose_tween.set_parallel(true)
 		var dur: float = _state_timer * 0.88
 		if archetype == "necromancer":
-			_pose_tween.tween_property(_model_node, "position:y", _base_model_y + 0.65, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			_pose_tween.tween_property(_model_node, "rotation_degrees", Vector3(24.0, 0.0, 0.0), dur)
-			_pose_tween.tween_property(_model_node, "scale", Vector3(0.88, 1.24, 0.88), dur)
+			_pose_tween.tween_property(_model_node, "position:y", _base_model_y + 0.68, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_pose_tween.tween_property(_model_node, "rotation_degrees", Vector3(26.0, 0.0, 0.0), dur)
+			_pose_tween.tween_property(_model_node, "scale", Vector3(0.86, 1.26, 0.86), dur)
+		elif archetype == "archer":
+			_pose_tween.tween_property(_model_node, "rotation_degrees", Vector3(20.0, -28.0, 0.0), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_pose_tween.tween_property(_model_node, "scale", Vector3(0.92, 1.12, 0.92), dur)
+		elif archetype == "wraith":
+			_pose_tween.tween_property(_model_node, "position:y", _base_model_y + 0.06, dur)
+			_pose_tween.tween_property(_model_node, "rotation_degrees", Vector3(32.0, -35.0, -16.0), dur)
+			_pose_tween.tween_property(_model_node, "scale", Vector3(1.20, 0.78, 1.20), dur)
 		elif is_heavy_slam:
 			_pose_tween.tween_property(_model_node, "rotation_degrees", Vector3(34.0, 26.0, -14.0), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			_pose_tween.tween_property(_model_node, "scale", Vector3(1.26, 0.74, 1.26), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -488,7 +631,7 @@ func _enter_windup() -> void:
 
 	if _weapon_arm != null:
 		var tw_a: Tween = create_tween()
-		var raise_deg: float = 122.0 if is_heavy_slam else (105.0 if archetype == "necromancer" else 96.0)
+		var raise_deg: float = 122.0 if is_heavy_slam else (105.0 if archetype == "necromancer" else (48.0 if archetype == "archer" else 96.0))
 		tw_a.tween_property(_weapon_arm, "rotation_degrees", Vector3(raise_deg, 25.0, -18.0), _state_timer * 0.85).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
@@ -499,22 +642,21 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 	_attack_counter += 1
 	if not _is_flashing:
 		_clear_material_override()
+	_refresh_overlay()
 
 	var is_slam_now: bool = (archetype == "brute") or (archetype == "boss_warden" and _attack_counter % 2 != 0) or (archetype == "boss_dreadlord" and _attack_counter % 3 == 1)
 
-	# Explosive follow-through body lunge, slam hop, or 360 wraith spin!
-	if _model_node != null:
+	# Skeletal models rely on AnimationPlayer follow-through; procedural models run whole-body tweening.
+	if _anim_player == null and _model_node != null:
 		if _pose_tween != null and _pose_tween.is_running():
 			_pose_tween.kill()
 		_pose_tween = create_tween()
 		_pose_tween.set_parallel(true)
 		if archetype == "wraith":
-			# 360-degree spinning spectral lunge slash!
 			_pose_tween.tween_property(_model_node, "rotation_degrees:y", _model_node.rotation_degrees.y + 360.0, _attack_duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 			_pose_tween.tween_property(_model_node, "rotation_degrees:x", -34.0, _attack_duration * 0.5)
 			_pose_tween.tween_property(_model_node, "scale", Vector3(0.84, 1.24, 1.24), _attack_duration * 0.5)
 		elif is_slam_now:
-			# Airborne jump-slam crashing into the ground!
 			var leap_h: float = 0.68 if is_boss else 0.48
 			_model_node.position.y = _base_model_y + leap_h
 			_pose_tween.tween_property(_model_node, "position:y", _base_model_y, _attack_duration * 0.85).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
@@ -525,7 +667,7 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 			_pose_tween.tween_property(_model_node, "rotation_degrees", Vector3(-32.0, -44.0, 14.0), _attack_duration * 0.8).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 			_pose_tween.tween_property(_model_node, "scale", Vector3(0.84, 1.22, 1.22), _attack_duration * 0.6).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
-	if _weapon_arm != null:
+	if _anim_player == null and _weapon_arm != null:
 		var tw_w: Tween = create_tween()
 		var slam_deg: float = -98.0 if is_slam_now else -86.0
 		tw_w.tween_property(_weapon_arm, "rotation_degrees", Vector3(slam_deg, -35.0, 22.0), _attack_duration * 0.75).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -534,77 +676,88 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 	match archetype:
 		"archer":
 			_has_dealt_hit = true
-			GameManager.play_sfx("arrow_shoot", 0.1)
+			GameManager.play_sfx_at("arrow_shoot", global_position, 0.1)
+			VFX.spawn_burst(global_position + Vector3(0.0, 0.8, 0.0) + dir_to_player * 0.5, Color(0.45, 0.96, 0.52, 1.0), 5, 0.8, 0.07)
 			_fire_projectile(dir_to_player, 12.5, attack_damage, "arrow")
 		"necromancer":
 			_has_dealt_hit = true
-			GameManager.play_sfx("magic_cast", 0.1)
+			GameManager.play_sfx_at("magic_cast", global_position, 0.1)
 			VFX.spawn_burst(global_position, Color(0.28, 0.98, 0.48, 1.0), 8, 1.3, 0.11)
 			for angle_deg: float in [-18.0, 0.0, 18.0]:
 				var spread_dir: Vector3 = dir_to_player.rotated(Vector3.UP, deg_to_rad(angle_deg))
 				_fire_projectile(spread_dir, 9.5, attack_damage, "spectral_orb")
 			if _attack_counter % 3 == 0:
 				var summon_pos: Vector3 = global_position + dir_to_player * 1.6
-				VFX.spawn_ring(summon_pos, Color(0.22, 0.96, 0.48, 0.85), 1.8, 0.4)
+				VFX.spawn_summon_beam(summon_pos, Color(0.22, 0.98, 0.48, 0.92))
 				summon_requested.emit(summon_pos)
 		"boss_warden":
 			if _attack_counter % 2 == 0:
 				_has_dealt_hit = true
-				GameManager.play_sfx("magic_cast", 0.08)
-				VFX.spawn_ring(global_position, Color(1.0, 0.50, 0.12, 0.78), 2.5, 0.28)
-				var fan: Array[float] = [-30.0, -15.0, 0.0, 15.0, 30.0] if _phase_two else [-22.0, 0.0, 22.0]
+				GameManager.play_sfx_at("fire_volley", global_position, 0.08)
+				VFX.spawn_ring(global_position, Color(1.0, 0.50, 0.12, 0.78), 2.8, 0.30)
+				VFX.spawn_burst(global_position + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.55, 0.16, 1.0), 10, 1.6, 0.12)
+				var fan: Array[float] = []
+				if _phase_two:
+					fan.assign([-30.0, -15.0, 0.0, 15.0, 30.0])
+				else:
+					fan.assign([-22.0, 0.0, 22.0])
 				for deg: float in fan:
 					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 11.0, attack_damage * 0.85, "warden_flame")
 			else:
 				velocity.x = dir_to_player.x * 9.5
 				velocity.z = dir_to_player.z * 9.5
-				GameManager.play_sfx("boss_slam", 0.08)
-				GameManager.request_camera_shake(0.28, 0.22)
-				VFX.spawn_ring(global_position, Color(1.0, 0.50, 0.12, 0.85), _aoe_radius, 0.30)
-				VFX.spawn_dust(global_position, Color(0.60, 0.48, 0.38, 0.65), 7)
+				GameManager.play_sfx_at("boss_slam", global_position, 0.08)
+				GameManager.request_camera_shake(0.32, 0.24)
+				VFX.spawn_slam_impact(global_position, Color(1.0, 0.50, 0.12, 0.9), _aoe_radius)
 		"boss_dreadlord":
 			var pattern: int = _attack_counter % 3
 			if pattern == 0:
 				_has_dealt_hit = true
-				GameManager.play_sfx("magic_cast", 0.06)
-				VFX.spawn_ring(global_position, Color(0.98, 0.14, 0.20, 0.88), 3.6, 0.35)
+				GameManager.play_sfx_at("fire_volley", global_position, 0.06)
+				VFX.spawn_ring(global_position, Color(0.98, 0.14, 0.20, 0.92), 4.0, 0.36)
+				VFX.spawn_burst(global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.18, 0.22, 1.0), 14, 2.0, 0.13)
 				var rays: int = 10 if _phase_two else 8
 				for i: int in range(rays):
 					var ang: float = (float(i) / float(rays)) * TAU
 					_fire_projectile(Vector3(cos(ang), 0.0, sin(ang)), 10.2, attack_damage * 0.85, "dread_crimson")
 			elif pattern == 2:
 				_has_dealt_hit = true
-				GameManager.play_sfx("magic_cast", 0.1)
+				GameManager.play_sfx_at("fire_volley", global_position, 0.08)
+				VFX.spawn_burst(global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.18, 0.22, 1.0), 10, 1.6, 0.12)
 				for deg: float in [-24.0, -12.0, 0.0, 12.0, 24.0]:
 					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 12.0, attack_damage * 0.8, "dread_crimson")
 				if _phase_two:
 					var guard_pos: Vector3 = global_position + Vector3(randf_range(-2.5, 2.5), 0.0, randf_range(-2.5, 2.5))
-					VFX.spawn_ring(guard_pos, Color(0.95, 0.16, 0.22, 0.85), 1.9, 0.4)
+					VFX.spawn_summon_beam(guard_pos, Color(0.98, 0.16, 0.22, 0.92))
 					summon_requested.emit(guard_pos)
 			else:
 				velocity.x = dir_to_player.x * 10.5
 				velocity.z = dir_to_player.z * 10.5
-				GameManager.play_sfx("boss_slam", 0.06)
-				GameManager.request_camera_shake(0.36, 0.25)
-				VFX.spawn_ring(global_position, Color(0.98, 0.12, 0.18, 0.90), _aoe_radius, 0.32)
-				VFX.spawn_burst(global_position, Color(0.95, 0.18, 0.16, 1.0), 12, 2.2, 0.14)
-				VFX.spawn_dust(global_position, Color(0.45, 0.35, 0.35, 0.7), 7)
+				GameManager.play_sfx_at("boss_slam", global_position, 0.06)
+				GameManager.request_camera_shake(0.40, 0.28)
+				VFX.spawn_slam_impact(global_position, Color(0.98, 0.14, 0.18, 0.95), _aoe_radius)
 		"brute":
 			velocity.x = dir_to_player.x * 5.8
 			velocity.z = dir_to_player.z * 5.8
-			GameManager.play_sfx("boss_slam", 0.1)
-			GameManager.request_camera_shake(0.26, 0.18)
-			VFX.spawn_ring(global_position, Color(0.88, 0.48, 0.20, 0.78), _aoe_radius, 0.28)
-			VFX.spawn_dust(global_position, Color(0.55, 0.48, 0.42, 0.65), 6)
+			GameManager.play_sfx_at("boss_slam", global_position, 0.1)
+			GameManager.request_camera_shake(0.28, 0.20)
+			VFX.spawn_slam_impact(global_position, Color(0.92, 0.48, 0.18, 0.88), _aoe_radius)
 		"wraith":
-			velocity.x = dir_to_player.x * 13.0
-			velocity.z = dir_to_player.z * 13.0
-			GameManager.play_sfx("dash", 0.15)
-			VFX.spawn_dash_ghost(global_position, visual_root.rotation.y)
+			velocity.x = dir_to_player.x * 13.5
+			velocity.z = dir_to_player.z * 13.5
+			GameManager.play_sfx_at("wraith_swoosh", global_position, 0.12)
+			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, Color(0.32, 0.94, 1.0, 0.95), 2.35, -20.0)
+			VFX.spawn_silhouette(_model_node, Color(0.35, 0.90, 1.0, 0.55), 0.34)
+			for t_delay: float in [0.06, 0.12]:
+				get_tree().create_timer(t_delay, false).timeout.connect(func() -> void:
+					if is_inside_tree() and _state != State.DEAD and is_instance_valid(_model_node):
+						VFX.spawn_silhouette(_model_node, Color(0.35, 0.90, 1.0, 0.42), 0.28)
+				)
 		_:
 			velocity.x = dir_to_player.x * 6.5
 			velocity.z = dir_to_player.z * 6.5
-			GameManager.play_sfx("swing", 0.15)
+			GameManager.play_sfx_at("sword_swing_2", global_position, 0.12)
+			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, Color(0.95, 0.34, 0.22, 0.82), 1.85, 14.0)
 
 
 func _enter_cooldown() -> void:
@@ -612,7 +765,8 @@ func _enter_cooldown() -> void:
 	_state_timer = _cooldown_duration * (0.72 if _phase_two else 1.0)
 	if not _is_flashing:
 		_clear_material_override()
-	if _model_node != null:
+	_refresh_overlay()
+	if _anim_player == null and _model_node != null:
 		if _pose_tween != null and _pose_tween.is_running():
 			_pose_tween.kill()
 		_pose_tween = create_tween()
@@ -651,13 +805,13 @@ func _check_melee_hit(dist_to_player: float, dir_to_player: Vector3) -> void:
 func _die(knockback_impulse: Vector3) -> void:
 	_state = State.DEAD
 	remove_from_group("enemies")
-	collision_layer = 0
-	collision_mask = 0
+	set_deferred("collision_layer", 0)
+	set_deferred("collision_mask", 0)
 	if hp_bar_root != null:
 		hp_bar_root.visible = false
 
 	if is_boss:
-		GameManager.play_sfx("boss_die", 0.0)
+		GameManager.play_sfx_at("boss_die", global_position, 0.0)
 		GameManager.request_camera_shake(0.55, 0.48)
 		GameManager.request_hitstop(0.08)
 		VFX.spawn_ring(global_position, Color(1.0, 0.32, 0.18, 0.95), 5.8, 0.55)
@@ -665,7 +819,12 @@ func _die(knockback_impulse: Vector3) -> void:
 		VFX.spawn_burst(global_position, Color(0.95, 0.25, 0.16, 1.0), 24, 3.0, 0.18)
 		VFX.spawn_rising_motes(global_position, Color(1.0, 0.65, 0.24, 1.0), 22, 3.6)
 	else:
-		GameManager.play_sfx("enemy_die", 0.12)
+		var die_sfx: String = "skeleton_die"
+		if archetype == "brute":
+			die_sfx = "armor_die"
+		elif archetype == "wraith":
+			die_sfx = "wraith_die"
+		GameManager.play_sfx_at(die_sfx, global_position, 0.10)
 		VFX.spawn_ring(global_position, _get_death_color(), 1.6, 0.28)
 		VFX.spawn_burst(global_position, _get_death_color(), 12, 2.0, 0.14)
 		VFX.spawn_dust(global_position, Color(0.45, 0.40, 0.38, 0.6), 4)
@@ -673,15 +832,27 @@ func _die(knockback_impulse: Vector3) -> void:
 	GameManager.register_enemy_killed(is_boss)
 	died.emit(self)
 
-	# Dramatic ragdoll-tumble & collapse animation before disappearing!
-	var tumble_dur: float = 0.50 if is_boss else 0.28
+	# Play rigged Death animation cleanly on floor before sinking away, or tumble fallback!
 	var push_vec: Vector3 = Vector3(knockback_impulse.x, 0.0, knockback_impulse.z)
 	if push_vec.length_squared() < 0.01:
 		push_vec = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
-	push_vec = push_vec.normalized() * (1.8 if is_boss else 2.4)
 
 	if _pose_tween != null and _pose_tween.is_running():
 		_pose_tween.kill()
+
+	if _anim_player != null and _play_skeletal_anim("Death", 0.06, 1.15, true):
+		var collapse_hold: float = 1.25 if is_boss else 0.85
+		var slide_vec: Vector3 = push_vec.normalized() * (0.95 if is_boss else 1.25)
+		var skel_tw: Tween = create_tween()
+		skel_tw.set_parallel(true)
+		skel_tw.tween_property(self, "global_position", global_position + slide_vec, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if _model_node != null:
+			skel_tw.tween_property(_model_node, "scale", Vector3(0.05, 0.05, 0.05), 0.32).set_delay(collapse_hold).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		skel_tw.chain().tween_callback(queue_free)
+		return
+
+	var tumble_dur: float = 0.50 if is_boss else 0.28
+	push_vec = push_vec.normalized() * (1.8 if is_boss else 2.4)
 	var die_tw: Tween = create_tween()
 	die_tw.set_parallel(true)
 	die_tw.tween_property(self, "global_position", global_position + push_vec, tumble_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -715,14 +886,23 @@ func _get_death_color() -> Color:
 			return Color(0.65, 0.16, 0.14, 0.9)
 
 
-func _trigger_hit_recoil() -> void:
+func _trigger_hit_recoil(knockback_impulse: Vector3 = Vector3.ZERO) -> void:
 	if _model_node == null:
+		return
+	if _anim_player != null:
+		if _state != State.WINDUP and _state != State.ATTACK:
+			_pose_lock_timer = 0.24
+			_play_skeletal_anim("Hit", 0.05, 1.35, true)
 		return
 	if _pose_tween != null and _pose_tween.is_running():
 		_pose_tween.kill()
 	_pose_lock_timer = 0.18
+	var side_roll: float = randf_range(-20.0, 20.0)
+	if knockback_impulse.length_squared() > 0.01:
+		var local_kn: Vector3 = visual_root.global_transform.basis.inverse() * knockback_impulse.normalized()
+		side_roll = clampf(-local_kn.x * 26.0, -28.0, 28.0)
 	_model_node.scale = Vector3(1.34, 0.68, 1.34)
-	_model_node.rotation_degrees = Vector3(32.0, randf_range(-20.0, 20.0), randf_range(-18.0, 18.0))
+	_model_node.rotation_degrees = Vector3(32.0, randf_range(-16.0, 16.0), side_roll)
 	_model_node.position.y = _base_model_y + 0.18
 	_pose_tween = create_tween()
 	_pose_tween.set_parallel(true)
@@ -776,10 +956,19 @@ func _on_hit_flash_end() -> void:
 	if not is_inside_tree():
 		return
 	_is_flashing = false
+	_clear_material_override()
+	_refresh_overlay()
+
+
+func _refresh_overlay() -> void:
+	var target_ov: Material = null
 	if _state == State.WINDUP:
-		_apply_material_override(_telegraph_material)
-	else:
-		_clear_material_override()
+		target_ov = _rim_windup_overlay
+	elif is_boss and _phase_two:
+		target_ov = _rim_phase2_overlay
+	for mesh: MeshInstance3D in _meshes:
+		if is_instance_valid(mesh):
+			mesh.material_overlay = target_ov
 
 
 func _apply_material_override(mat: StandardMaterial3D) -> void:

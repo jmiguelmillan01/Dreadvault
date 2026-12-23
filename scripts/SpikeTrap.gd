@@ -20,6 +20,13 @@ func _physics_process(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(_cooldown - delta, 0.0)
 		return
+	var players: Array[Node] = get_tree().get_nodes_in_group("player")
+	if not players.is_empty() and players[0] is Node3D and trap_model != null:
+		var dist: float = (players[0] as Node3D).global_position.distance_to(global_position)
+		if dist < 2.6:
+			trap_model.position.y = _base_model_y + 0.04 + sin(Time.get_ticks_msec() * 0.045) * 0.015
+		else:
+			trap_model.position.y = lerpf(trap_model.position.y, _base_model_y, clampf(delta * 10.0, 0.0, 1.0))
 	for body: Node3D in damage_area.get_overlapping_bodies():
 		if body is Player:
 			var player: Player = body as Player
@@ -35,7 +42,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _snap_spikes() -> void:
-	GameManager.play_sfx("trap_snap", 0.12)
+	GameManager.play_sfx_at("trap_snap", global_position, 0.12)
 	VFX.spawn_burst(global_position, Color(0.95, 0.80, 0.50, 1.0), 6, 1.1, 0.08)
 	if trap_model == null:
 		return

@@ -20,11 +20,15 @@ var _last_room_index: int = -1
 var _base_camera_local_pos: Vector3 = Vector3.ZERO
 var _shake_intensity: float = 0.0
 var _shake_timer: float = 0.0
+var _shake_total: float = 0.1
 var _hitstop_active: bool = false
+var _base_fov: float = 38.0
+var _fov_kick: float = 0.0
 
 
 func _ready() -> void:
-	_base_camera_local_pos = camera_3d.position
+	_base_camera_local_pos = camera_3d.position * 0.90
+	_base_fov = camera_3d.fov
 
 	GameManager.next_room_requested.connect(_load_next_room)
 	GameManager.run_restarted.connect(_on_run_restarted)
@@ -41,13 +45,20 @@ func _process(delta: float) -> void:
 			clampf(delta * CAMERA_FOLLOW_SPEED, 0.0, 1.0)
 		)
 
+	_fov_kick = move_toward(_fov_kick, 0.0, delta * 14.0)
+	camera_3d.fov = _base_fov - _fov_kick
+
 	if _shake_timer > 0.0:
 		_shake_timer -= delta
+		# Shake decays smoothly instead of cutting off, and resets so small hits never inherit a boss-sized shake
+		var amp: float = _shake_intensity * clampf(_shake_timer / maxf(_shake_total, 0.05), 0.0, 1.0)
 		camera_3d.position = _base_camera_local_pos + Vector3(
-			randf_range(-_shake_intensity, _shake_intensity),
-			randf_range(-_shake_intensity, _shake_intensity),
+			randf_range(-amp, amp),
+			randf_range(-amp, amp),
 			0.0
 		)
+		if _shake_timer <= 0.0:
+			_shake_intensity = 0.0
 	else:
 		camera_3d.position = _base_camera_local_pos
 
@@ -112,6 +123,8 @@ func _apply_biome_atmosphere(depth: int) -> void:
 func _on_camera_shake(intensity: float, duration: float) -> void:
 	_shake_intensity = maxf(_shake_intensity, intensity)
 	_shake_timer = maxf(_shake_timer, duration)
+	_shake_total = maxf(_shake_timer, 0.05)
+	_fov_kick = maxf(_fov_kick, clampf(intensity * 7.5, 0.0, 3.6))
 
 
 func _on_hitstop(duration: float) -> void:

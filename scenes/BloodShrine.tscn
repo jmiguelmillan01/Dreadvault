@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/BloodShrine.gd" id="1_shrine_script"]
-[ext_resource type="PackedScene" path="res://assets/models/props/blood_shrine.glb" id="2_shrine_glb"]
+[ext_resource type="PackedScene" path="res://assets/models/props/blood_shrine_anim.glb" id="2_shrine_glb"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(1.5, 1.5, 1.5)
