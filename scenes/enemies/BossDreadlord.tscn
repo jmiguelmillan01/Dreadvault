@@ -1,0 +1,59 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/Enemy.gd" id="1_enemy_script"]
+[ext_resource type="PackedScene" path="res://assets/models/characters/boss_dreadlord_anim.glb" id="2_glb"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_boss"]
+radius = 0.82
+height = 3.1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bg"]
+shading_mode = 0
+no_depth_test = true
+albedo_color = Color(0.08, 0.06, 0.08, 0.9)
+
+[sub_resource type="QuadMesh" id="QuadMesh_bg"]
+size = Vector2(1.12, 0.14)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fill"]
+shading_mode = 0
+no_depth_test = true
+albedo_color = Color(0.95, 0.12, 0.16, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_fill"]
+size = Vector2(1.04, 0.09)
+
+[node name="BossDreadlord" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("1_enemy_script")
+archetype = "boss_dreadlord"
+is_boss = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+shape = SubResource("CapsuleShape3D_boss")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="Model" parent="VisualRoot" instance=ExtResource("2_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="BossAuraLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0.3)
+light_color = Color(1, 0.14, 0.18, 1)
+light_energy = 3.2
+omni_range = 9.5
+
+[node name="HealthBar3D" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, 0)
+visible = false
+
+[node name="Back" type="MeshInstance3D" parent="HealthBar3D"]
+material_override = SubResource("StandardMaterial3D_bg")
+mesh = SubResource("QuadMesh_bg")
+
+[node name="Fill" type="MeshInstance3D" parent="HealthBar3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.01)
+material_override = SubResource("StandardMaterial3D_fill")
+mesh = SubResource("QuadMesh_fill")

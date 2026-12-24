@@ -1,0 +1,51 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/Chest.gd" id="1_chest_script"]
+[ext_resource type="PackedScene" path="res://assets/models/props/chest_epic_anim.glb" id="2_chest_glb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(1.2, 0.85, 0.8)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_interact"]
+radius = 2.4
+
+[node name="ChestEpic" type="Node3D"]
+script = ExtResource("1_chest_script")
+is_epic = true
+
+[node name="StaticBody3D" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="StaticBody3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="ChestModel" parent="VisualRoot" instance=ExtResource("2_chest_glb")]
+
+[node name="GlowLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+light_color = Color(1, 0.28, 0.34, 1)
+light_energy = 2.8
+omni_range = 6.5
+
+[node name="InteractArea" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="InteractArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+shape = SubResource("SphereShape3D_interact")
+
+[node name="PromptLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.65, 0)
+visible = false
+pixel_size = 0.008
+billboard = 1
+no_depth_test = true
+modulate = Color(1, 0.78, 0.28, 1)
+text = "[E] Abrir Cofre Real"
+font_size = 44
+outline_size = 10

@@ -1,0 +1,21 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/SpikeTrap.gd" id="1_trap_script"]
+[ext_resource type="PackedScene" path="res://assets/models/props/spike_trap.glb" id="2_trap_glb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_trap"]
+size = Vector3(1.32, 0.8, 1.32)
+
+[node name="SpikeTrap" type="Node3D"]
+script = ExtResource("1_trap_script")
+
+[node name="SpikeTrapModel" parent="." instance=ExtResource("2_trap_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
+
+[node name="DamageArea" type="Area3D" parent="."]
+collision_layer = 16
+collision_mask = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="DamageArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+shape = SubResource("BoxShape3D_trap")

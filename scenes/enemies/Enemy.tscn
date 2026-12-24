@@ -1,0 +1,51 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/Enemy.gd" id="1_enemy_script"]
+[ext_resource type="PackedScene" path="res://assets/models/characters/enemy_skeleton_anim.glb" id="2_skeleton_glb"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_enemy"]
+radius = 0.42
+height = 1.75
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hp_bg"]
+shading_mode = 0
+no_depth_test = true
+albedo_color = Color(0.08, 0.06, 0.08, 0.9)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hp_bg"]
+size = Vector2(1.12, 0.14)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hp_fill"]
+shading_mode = 0
+no_depth_test = true
+albedo_color = Color(0.82, 0.16, 0.14, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hp_fill"]
+size = Vector2(1.04, 0.09)
+
+[node name="Enemy" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("1_enemy_script")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.875, 0)
+shape = SubResource("CapsuleShape3D_enemy")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="SkeletonModel" parent="VisualRoot" instance=ExtResource("2_skeleton_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="HealthBar3D" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+visible = false
+
+[node name="Back" type="MeshInstance3D" parent="HealthBar3D"]
+material_override = SubResource("StandardMaterial3D_hp_bg")
+mesh = SubResource("QuadMesh_hp_bg")
+
+[node name="Fill" type="MeshInstance3D" parent="HealthBar3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.01)
+material_override = SubResource("StandardMaterial3D_hp_fill")
+mesh = SubResource("QuadMesh_hp_fill")
