@@ -37,7 +37,12 @@ func configure(p_kind: String, p_loot_id: String = "", p_amount: int = 10) -> vo
 	match kind:
 		"loot":
 			scene_to_spawn = LOOT_GLB
-			col = Color(0.36, 0.92, 0.56, 1.0)
+			if loot_id == "cursed_ingot":
+				col = Color(1.0, 0.56, 0.16, 1.0)
+			elif loot_id == "abyss_shard":
+				col = Color(0.76, 0.34, 1.0, 1.0)
+			else:
+				col = Color(0.36, 0.92, 0.56, 1.0)
 		"flask":
 			scene_to_spawn = FLASK_GLB
 			col = Color(0.98, 0.18, 0.24, 1.0)
@@ -83,10 +88,11 @@ func _physics_process(delta: float) -> void:
 		var diff: Vector3 = _player.global_position - global_position
 		diff.y = 0.0
 		var d: float = diff.length()
+		var mag_range: float = 7.5 if GameManager.lantern_floors_left > 0 else 3.4
 		if d < 0.90:
 			_collect()
-		elif d < 3.4:
-			var pull: float = lerpf(6.5, 14.0, 1.0 - (d / 3.4))
+		elif d < mag_range:
+			var pull: float = lerpf(7.5, 16.0, 1.0 - (d / mag_range))
 			global_position += diff.normalized() * pull * delta
 
 

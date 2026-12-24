@@ -147,6 +147,18 @@ func _spawn_gold_chest_drops(gold_amt: int) -> void:
 	d_loot.global_position = global_position + Vector3(-0.35, 0.3, 0.4)
 	d_loot.configure("loot", pick_id, 1)
 
+	var depth: int = GameManager.current_room_depth
+	if depth >= 14 and randf() < 0.35:
+		var d_ingot: DropPickup = DROP_PICKUP_SCENE.instantiate() as DropPickup
+		parent_n.add_child(d_ingot)
+		d_ingot.global_position = global_position + Vector3(0.0, 0.35, 0.55)
+		d_ingot.configure("loot", "cursed_ingot", 1)
+	if depth >= 31 and randf() < 0.40:
+		var d_shard: DropPickup = DROP_PICKUP_SCENE.instantiate() as DropPickup
+		parent_n.add_child(d_shard)
+		d_shard.global_position = global_position + Vector3(-0.2, 0.35, 0.65)
+		d_shard.configure("loot", "abyss_shard", 1)
+
 	if GameManager.flask_charges < GameManager.MAX_FLASKS and randf() < 0.55:
 		var d_flask: DropPickup = DROP_PICKUP_SCENE.instantiate() as DropPickup
 		parent_n.add_child(d_flask)

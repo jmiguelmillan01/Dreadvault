@@ -54,7 +54,18 @@ var _flash_material: StandardMaterial3D
 var _rim_windup_overlay: ShaderMaterial = null
 var _rim_phase2_overlay: ShaderMaterial = null
 var _rim_elite_overlay: ShaderMaterial = null
+var _rim_chill_overlay: ShaderMaterial = null
 var _is_flashing: bool = false
+
+# Status effects from swords & gadgets
+var _poison_timer: float = 0.0
+var _poison_dps: float = 0.0
+var _poison_tick: float = 0.0
+var _burn_timer: float = 0.0
+var _burn_dps: float = 0.0
+var _burn_tick: float = 0.0
+var _chill_timer: float = 0.0
+var _chill_slow: float = 0.0
 
 # Exaggerated procedural animation & situational VFX state
 var _anim_time: float = 0.0
@@ -101,6 +112,7 @@ func _ready() -> void:
 	_rim_windup_overlay = VFX.create_rim_overlay(Color(1.0, 0.32, 0.08, 0.95), 2.7, 22.0, 1.75)
 	_rim_phase2_overlay = VFX.create_rim_overlay(Color(1.0, 0.14, 0.18, 0.78), 3.0, 10.0, 1.45)
 	_rim_elite_overlay = VFX.create_rim_overlay(Color(1.0, 0.78, 0.22, 0.85), 2.9, 9.0, 1.55)
+	_rim_chill_overlay = VFX.create_rim_overlay(Color(0.32, 0.88, 1.0, 0.80), 2.6, 8.0, 1.35)
 
 	_update_health_bar()
 
@@ -227,6 +239,10 @@ func _physics_process(delta: float) -> void:
 	if _state == State.DEAD or GameManager.is_game_over:
 		return
 
+	_update_status_effects(delta)
+	if _state == State.DEAD:
+		return
+
 	if _target == null or not is_instance_valid(_target):
 		var players: Array[Node] = get_tree().get_nodes_in_group("player")
 		if not players.is_empty() and players[0] is Player:
@@ -238,6 +254,8 @@ func _physics_process(delta: float) -> void:
 	to_player.y = 0.0
 	var dist_to_player: float = to_player.length()
 	var dir_to_player: Vector3 = to_player.normalized() if dist_to_player > 0.001 else Vector3.FORWARD
+	var chill_move_mult: float = (1.0 - _chill_slow) if _chill_timer > 0.0 else 1.0
+	var chill_action_rate: float = (1.0 - _chill_slow * 0.55) if _chill_timer > 0.0 else 1.0
 
 	match _state:
 		State.IDLE:
@@ -260,7 +278,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				desired_dir = (dir_to_player + sep * 0.65).normalized()
 
-			var spd: float = move_speed * spd_factor * (1.22 if _phase_two else 1.0)
+			var spd: float = move_speed * spd_factor * chill_move_mult * (1.22 if _phase_two else 1.0)
 			velocity.x = lerpf(velocity.x, desired_dir.x * spd, clampf(delta * 12.0, 0.0, 1.0)) + _knockback_velocity.x
 			velocity.z = lerpf(velocity.z, desired_dir.z * spd, clampf(delta * 12.0, 0.0, 1.0)) + _knockback_velocity.z
 			_face_direction(dir_to_player, delta)
@@ -273,7 +291,7 @@ func _physics_process(delta: float) -> void:
 			velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 10.0, 0.0, 1.0)) + _knockback_velocity.x
 			velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 10.0, 0.0, 1.0)) + _knockback_velocity.z
 			_face_direction(dir_to_player, delta * 0.75)
-			_state_timer -= delta
+			_state_timer -= delta * chill_action_rate
 			if _state_timer <= 0.0:
 				_enter_attack(dir_to_player)
 
@@ -293,14 +311,14 @@ func _physics_process(delta: float) -> void:
 			var cd_spd: float = 0.0
 			if _is_ranged:
 				cd_dir = (-dir_to_player * 0.55 + cd_tangent).normalized() if dist_to_player < _preferred_min_dist * 0.8 else cd_tangent
-				cd_spd = move_speed * 0.52
+				cd_spd = move_speed * 0.52 * chill_move_mult
 			elif archetype == "wraith" or archetype == "skeleton":
 				cd_dir = cd_tangent
-				cd_spd = move_speed * 0.36
+				cd_spd = move_speed * 0.36 * chill_move_mult
 			velocity.x = lerpf(velocity.x, cd_dir.x * cd_spd, clampf(delta * 8.0, 0.0, 1.0)) + _knockback_velocity.x
 			velocity.z = lerpf(velocity.z, cd_dir.z * cd_spd, clampf(delta * 8.0, 0.0, 1.0)) + _knockback_velocity.z
 			_face_direction(dir_to_player, delta * 0.7)
-			_state_timer -= delta
+			_state_timer -= delta * chill_action_rate
 			if _state_timer <= 0.0:
 				_state = State.CHASE
 
@@ -1076,6 +1094,61 @@ func _on_hit_flash_end() -> void:
 	_refresh_overlay()
 
 
+func apply_poison(dps: float, duration: float) -> void:
+	_poison_dps = maxf(_poison_dps, dps)
+	_poison_timer = maxf(_poison_timer, duration)
+
+
+func apply_burn(dps: float, duration: float) -> void:
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_timer = maxf(_burn_timer, duration)
+
+
+func apply_chill(slow_ratio: float, duration: float) -> void:
+	_chill_slow = maxf(_chill_slow, clampf(slow_ratio, 0.1, 0.65))
+	var was_chilled: bool = _chill_timer > 0.0
+	_chill_timer = maxf(_chill_timer, duration)
+	if not was_chilled:
+		_refresh_overlay()
+
+
+func _update_status_effects(delta: float) -> void:
+	if _chill_timer > 0.0:
+		_chill_timer = maxf(_chill_timer - delta, 0.0)
+		if _chill_timer <= 0.0:
+			_chill_slow = 0.0
+			_refresh_overlay()
+	if _poison_timer > 0.0:
+		_poison_timer = maxf(_poison_timer - delta, 0.0)
+		_poison_tick += delta
+		if _poison_tick >= 0.5:
+			_poison_tick -= 0.5
+			_apply_status_dot(_poison_dps * 0.5, Color(0.28, 0.96, 0.44, 1.0))
+			if _state == State.DEAD:
+				return
+	if _burn_timer > 0.0:
+		_burn_timer = maxf(_burn_timer - delta, 0.0)
+		_burn_tick += delta
+		if _burn_tick >= 0.5:
+			_burn_tick -= 0.5
+			_apply_status_dot(_burn_dps * 0.5, Color(1.0, 0.44, 0.14, 1.0))
+
+
+func _apply_status_dot(dmg: float, col: Color) -> void:
+	if _state == State.DEAD:
+		return
+	current_health = maxf(current_health - dmg, 0.0)
+	_update_health_bar()
+	VFX.spawn_rising_motes(global_position, col, 2, 1.1)
+	VFX.spawn_floating_text(global_position, "%d" % maxi(int(roundf(dmg)), 1), col, false)
+	if is_boss:
+		if not _phase_two and current_health > 0.0 and current_health <= max_health * 0.5:
+			_trigger_boss_phase_two()
+		GameManager.notify_boss_hp_changed(current_health, max_health, _phase_two)
+	if current_health <= 0.0:
+		_die(Vector3.ZERO)
+
+
 func _refresh_overlay() -> void:
 	var target_ov: Material = null
 	if _state == State.WINDUP:
@@ -1084,6 +1157,8 @@ func _refresh_overlay() -> void:
 		target_ov = _rim_phase2_overlay
 	elif is_elite:
 		target_ov = _rim_elite_overlay
+	elif _chill_timer > 0.0:
+		target_ov = _rim_chill_overlay
 	for mesh: MeshInstance3D in _meshes:
 		if is_instance_valid(mesh):
 			mesh.material_overlay = target_ov
@@ -1096,11 +1171,17 @@ func _spawn_death_loot_drops() -> void:
 	if container == null:
 		return
 
-	var base_gold: int = randi_range(6, 12) + GameManager.current_room_depth * 2
+	var depth: int = GameManager.current_room_depth
+	var lantern_on: bool = GameManager.lantern_floors_left > 0
+	var base_gold: int = randi_range(6, 12) + depth * 2
 	if is_boss:
 		for _i: int in range(3):
-			_spawn_single_drop(container, "gold", "", randi_range(26, 42) + GameManager.current_room_depth * 2)
+			_spawn_single_drop(container, "gold", "", randi_range(28, 46) + depth * 2)
 		_spawn_single_drop(container, "boss_core", "boss_heart", 1)
+		if depth >= 20:
+			_spawn_single_drop(container, "loot", "cursed_ingot", 2 if depth >= 30 else 1)
+		if depth >= 30:
+			_spawn_single_drop(container, "loot", "abyss_shard", 2 if depth >= 40 else 1)
 		_spawn_single_drop(container, "flask", "", 1)
 		return
 
@@ -1116,9 +1197,16 @@ func _spawn_death_loot_drops() -> void:
 		"wraith": loot_id = "wraith_essence"
 		_: loot_id = "skeleton_skull"
 
-	var drop_chance: float = 1.0 if is_elite else 0.62
+	var drop_chance: float = 1.0 if (is_elite or lantern_on) else 0.62
+	var extra_qty: int = 1 if lantern_on else 0
 	if randf() < drop_chance:
-		_spawn_single_drop(container, "loot", loot_id, 2 if is_elite else 1)
+		_spawn_single_drop(container, "loot", loot_id, (2 if is_elite else 1) + extra_qty)
+
+	if is_elite and depth >= 6 and (depth >= 16 or randf() < 0.70):
+		_spawn_single_drop(container, "loot", "cursed_ingot", 1 + extra_qty)
+
+	if depth >= 31 and (is_elite or randf() < (0.55 if lantern_on else 0.35)):
+		_spawn_single_drop(container, "loot", "abyss_shard", 1 + (1 if is_elite else 0))
 
 	var flask_chance: float = 0.22 if is_elite else 0.08
 	if GameManager.flask_charges < GameManager.MAX_FLASKS and randf() < flask_chance:

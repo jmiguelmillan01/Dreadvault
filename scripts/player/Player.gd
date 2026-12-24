@@ -148,6 +148,9 @@ func _physics_process(delta: float) -> void:
 		VFX.spawn_floating_text(global_position, "+FRASCO", Color(0.38, 0.98, 0.58, 1.0), true)
 		_play_flask_gesture()
 
+	if Input.is_action_just_pressed("use_gadget") and GameManager.use_fire_bomb():
+		_throw_fire_bomb()
+
 	if Input.is_action_just_pressed("dash"):
 		_dash_buffer_timer = INPUT_BUFFER_WINDOW
 	if Input.is_action_just_pressed("attack"):
@@ -315,7 +318,7 @@ func take_damage(amount: float, knockback_dir: Vector3) -> void:
 
 func _on_stats_changed() -> void:
 	if _shield_aura != null:
-		_shield_aura.visible = GameManager.room_shield_active
+		_shield_aura.visible = GameManager.room_shield_active or GameManager.ward_totems > 0
 
 
 func _build_runic_shield_aura() -> void:
@@ -745,14 +748,14 @@ func _can_attack() -> bool:
 
 func _get_weapon_feel(wid: String) -> Dictionary:
 	match wid:
-		"ash_greatsword":
-			return {"windup": 0.090, "active": 1.22, "lunge": 1.28, "slash": 1.28, "squash": Vector3(1.16, 0.84, 1.16), "lean": -16.0}
-		"spectral_saber":
-			return {"windup": 0.036, "active": 0.86, "lunge": 1.15, "slash": 0.92, "squash": Vector3(1.06, 0.94, 1.06), "lean": -11.0}
-		"crimson_vampire":
+		"ash_greatsword", "sword_bone_cleaver":
+			return {"windup": 0.090, "active": 1.22, "lunge": 1.28, "slash": 1.32, "squash": Vector3(1.16, 0.84, 1.16), "lean": -16.0}
+		"spectral_saber", "sword_ember_katana":
+			return {"windup": 0.036, "active": 0.86, "lunge": 1.16, "slash": 0.96, "squash": Vector3(1.06, 0.94, 1.06), "lean": -11.0}
+		"crimson_vampire", "sword_plague_fang":
 			return {"windup": 0.050, "active": 0.96, "lunge": 1.12, "slash": 1.08, "squash": Vector3(1.10, 0.90, 1.10), "lean": -13.0}
-		"runic_storm":
-			return {"windup": 0.060, "active": 1.06, "lunge": 1.18, "slash": 1.18, "squash": Vector3(1.12, 0.88, 1.12), "lean": -14.0}
+		"runic_storm", "sword_abyssal_edge", "sword_sovereign":
+			return {"windup": 0.058, "active": 1.08, "lunge": 1.20, "slash": 1.22, "squash": Vector3(1.12, 0.88, 1.12), "lean": -14.0}
 		_:
 			return {"windup": 0.052, "active": 1.00, "lunge": 1.00, "slash": 1.00, "squash": Vector3(1.09, 0.91, 1.09), "lean": -12.0}
 
@@ -863,10 +866,12 @@ func _release_attack_strike() -> void:
 
 	if is_finisher and bool(weapon.get("storm_wave", false)):
 		_fire_storm_arc()
+	if is_finisher and bool(weapon.get("ember_blast", false)):
+		_trigger_ember_blast()
 	if is_finisher and GameManager.equipped_weapon_id == "spectral_saber" and _hero_model != null:
 		VFX.spawn_silhouette(_hero_model, Color(0.28, 0.92, 1.0, 0.48), 0.24)
-	elif is_finisher and GameManager.equipped_weapon_id == "ash_greatsword":
-		GameManager.request_camera_shake(0.12, 0.10)
+	elif is_finisher and (GameManager.equipped_weapon_id == "ash_greatsword" or GameManager.equipped_weapon_id == "sword_bone_cleaver"):
+		GameManager.request_camera_shake(0.14, 0.12)
 
 	if is_finisher:
 		GameManager.play_weapon_swing(GameManager.equipped_weapon_id, 2)
@@ -994,11 +999,23 @@ func _try_hit_body(body: Node3D) -> void:
 		var dmg_info: Dictionary = GameManager.compute_player_attack_damage()
 		var final_dmg: float = dmg_info["damage"] as float
 		var is_crit: bool = dmg_info["is_crit"] as bool
+		var weapon: Dictionary = GameManager.get_equipped_weapon()
+		if body is Enemy:
+			var enemy_ref: Enemy = body as Enemy
+			var brute_mult: float = float(weapon.get("brute_mult", 1.0))
+			if brute_mult > 1.0 and (enemy_ref.archetype == "brute" or enemy_ref.is_boss or enemy_ref.is_elite):
+				final_dmg *= brute_mult
+			var exec_mult: float = float(weapon.get("execute_mult", 1.0))
+			if exec_mult > 1.0 and enemy_ref.current_health <= enemy_ref.max_health * 0.45:
+				final_dmg *= exec_mult
 
-		var w_knock: float = float(GameManager.get_equipped_weapon().get("knockback_mult", 1.0))
+		var w_knock: float = float(weapon.get("knockback_mult", 1.0))
 		var knock_mult: float = (1.35 if _attack_is_finisher else 1.0) * w_knock
 		body.call("take_damage", final_dmg, knock_dir.normalized() * KNOCKBACK_FORCE * knock_mult)
-		var streak_col: Color = Color(1.0, 0.84, 0.30, 1.0) if (is_crit or _attack_is_finisher) else Color(1.0, 0.93, 0.78, 1.0)
+		var poison_dps: float = float(weapon.get("poison_dps", 0.0))
+		if poison_dps > 0.0 and body.has_method("apply_poison"):
+			body.call("apply_poison", poison_dps + float(GameManager.current_room_depth) * 0.45, 3.0)
+		var streak_col: Color = Color(1.0, 0.84, 0.30, 1.0) if (is_crit or _attack_is_finisher) else (Color(1.0, 0.82, 0.35, 1.0) if GameManager.oil_floors_left > 0 else Color(1.0, 0.93, 0.78, 1.0))
 		VFX.spawn_slash_hit(body.global_position, knock_dir, streak_col, is_crit or _attack_is_finisher)
 		if is_crit:
 			GameManager.play_sfx("sword_crit", 0.07)
@@ -1053,6 +1070,8 @@ func _start_dash(move_input: Vector3) -> void:
 
 	if GameManager.dash_shockwave_damage > 0.0:
 		_trigger_dash_shockwave(GameManager.dash_shockwave_damage)
+	if GameManager.frost_floors_left > 0:
+		_trigger_frost_wave()
 
 
 func _end_dash() -> void:
@@ -1133,13 +1152,136 @@ func _sync_equipped_sword() -> void:
 
 	var w: Dictionary = GameManager.get_equipped_weapon()
 	var model_path: String = str(w.get("model", "res://assets/models/weapons/sword_iron.glb"))
+	var used_fallback: bool = false
+	if not ResourceLoader.exists(model_path):
+		model_path = str(w.get("fallback_model", "res://assets/models/weapons/sword_iron.glb"))
+		used_fallback = true
 	if ResourceLoader.exists(model_path):
 		var sc: PackedScene = load(model_path) as PackedScene
 		if sc != null:
 			_sword_node = sc.instantiate() as Node3D
 			_hand_socket.add_child(_sword_node)
+			if used_fallback and target_id != "iron_sword":
+				_tint_sword_meshes(_sword_node, w.get("accent", Color.WHITE) as Color)
 	_meshes.clear()
 	_collect_meshes(visual_root)
+
+
+func _tint_sword_meshes(node: Node, accent: Color) -> void:
+	for ch: Node in node.get_children():
+		if ch is MeshInstance3D:
+			var mi: MeshInstance3D = ch as MeshInstance3D
+			var mat: StandardMaterial3D = StandardMaterial3D.new()
+			mat.albedo_color = accent.darkened(0.22)
+			mat.emission_enabled = true
+			mat.emission = accent
+			mat.emission_energy_multiplier = 0.45
+			mi.material_override = mat
+		_tint_sword_meshes(ch, accent)
+
+
+func _trigger_ember_blast() -> void:
+	var center: Vector3 = global_position + _facing_dir * 1.9
+	var dmg: float = GameManager.attack_damage * 0.85
+	var burn_dps: float = 8.0 + float(GameManager.current_room_depth) * 0.5
+	VFX.spawn_slam_impact(center, Color(1.0, 0.42, 0.14, 0.92), 2.8)
+	VFX.spawn_burst(center + Vector3(0.0, 0.6, 0.0), Color(1.0, 0.55, 0.16, 1.0), 12, 2.2, 0.12)
+	GameManager.request_camera_shake(0.18, 0.12)
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is Node3D):
+			continue
+		var en: Node3D = node as Node3D
+		var diff: Vector3 = en.global_position - center
+		diff.y = 0.0
+		if diff.length() <= 2.9:
+			if en.has_method("take_damage"):
+				var push: Vector3 = diff.normalized() if diff.length() > 0.01 else _facing_dir
+				en.call("take_damage", dmg, push * 7.5)
+				VFX.spawn_floating_text(en.global_position, "%d" % int(roundf(dmg)), Color(1.0, 0.50, 0.18, 1.0), false)
+			if en.has_method("apply_burn"):
+				en.call("apply_burn", burn_dps, 2.5)
+
+
+func _trigger_frost_wave() -> void:
+	var radius: float = 3.4
+	var dmg: float = 8.0 + float(GameManager.current_room_depth) * 0.7
+	GameManager.play_sfx("shield_break", 0.12)
+	VFX.spawn_ring(global_position, Color(0.36, 0.92, 1.0, 0.90), radius, 0.30)
+	VFX.spawn_burst(global_position + Vector3(0.0, 0.4, 0.0), Color(0.55, 0.95, 1.0, 1.0), 12, 2.4, 0.11)
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is Node3D):
+			continue
+		var en: Node3D = node as Node3D
+		var diff: Vector3 = en.global_position - global_position
+		diff.y = 0.0
+		if diff.length() <= radius:
+			if en.has_method("apply_chill"):
+				en.call("apply_chill", 0.45, 3.2)
+			if en.has_method("take_damage"):
+				en.call("take_damage", dmg, Vector3.ZERO)
+
+
+func _throw_fire_bomb() -> void:
+	var parent_n: Node = get_parent()
+	if parent_n == null:
+		return
+	play_interact_anim()
+	GameManager.play_sfx("swing_heavy", 0.08)
+	var target_pos: Vector3 = global_position + _facing_dir * 3.1
+	target_pos.y = 0.25
+
+	var orb: MeshInstance3D = MeshInstance3D.new()
+	var sph: SphereMesh = SphereMesh.new()
+	sph.radius = 0.24
+	sph.height = 0.48
+	orb.mesh = sph
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.42, 0.12, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.32, 0.08, 1.0)
+	mat.emission_energy_multiplier = 2.6
+	orb.material_override = mat
+	parent_n.add_child(orb)
+	orb.global_position = global_position + Vector3(0.0, 1.15, 0.0) + _facing_dir * 0.6
+
+	var start_p: Vector3 = orb.global_position
+	var mid_p: Vector3 = (start_p + target_pos) * 0.5 + Vector3(0.0, 1.35, 0.0)
+	var tw: Tween = orb.create_tween()
+	tw.tween_property(orb, "global_position", mid_p, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(orb, "global_position", target_pos, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(orb):
+			orb.queue_free()
+		_detonate_fire_bomb(target_pos)
+	)
+
+
+func _detonate_fire_bomb(impact_pos: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	var radius: float = 3.6
+	var dmg: float = 48.0 + float(GameManager.current_room_depth) * 5.0
+	var burn_dps: float = 11.0 + float(GameManager.current_room_depth) * 0.9
+	GameManager.play_sfx_at("heavy_slam", impact_pos, 0.06)
+	GameManager.request_camera_shake(0.32, 0.24)
+	VFX.spawn_slam_impact(impact_pos, Color(1.0, 0.38, 0.12, 0.95), radius)
+	VFX.spawn_burst(impact_pos + Vector3(0.0, 0.5, 0.0), Color(1.0, 0.56, 0.14, 1.0), 18, 2.8, 0.15)
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is Node3D):
+			continue
+		var en: Node3D = node as Node3D
+		var diff: Vector3 = en.global_position - impact_pos
+		diff.y = 0.0
+		if diff.length() <= radius:
+			var push: Vector3 = diff.normalized() if diff.length() > 0.01 else _facing_dir
+			if en.has_method("take_damage"):
+				en.call("take_damage", dmg, push * 11.0)
+				VFX.spawn_floating_text(en.global_position, "¡BOOM %d!" % int(roundf(dmg)), Color(1.0, 0.48, 0.18, 1.0), true)
+			if en.has_method("apply_burn"):
+				en.call("apply_burn", burn_dps, 3.0)
+	for node: Node in get_tree().get_nodes_in_group("destructibles"):
+		if node is Node3D and (node as Node3D).global_position.distance_to(impact_pos) <= radius and node.has_method("take_damage"):
+			node.call("take_damage", dmg, Vector3.ZERO)
 
 
 func _fire_storm_arc() -> void:

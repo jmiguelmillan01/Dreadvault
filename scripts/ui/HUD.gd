@@ -56,11 +56,13 @@ var _flask_icon_rect: TextureRect = null
 var _loot_lbl: Label = null
 var _weapon_lbl: Label = null
 var _weapon_icon_rect: TextureRect = null
+var _gadget_hud_lbl: Label = null
 var _chamber_lbl: Label = null
 
 var _shop_overlay: ColorRect = null
 var _shop_content: VBoxContainer = null
 var _shop_stock: Array[Dictionary] = []
+var _shop_gadgets: Array[Dictionary] = []
 var _shop_stock_floor: int = -1
 var _shop_tab: int = 0
 var _act_retry_box: HBoxContainer = null
@@ -145,6 +147,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif kev.keycode == KEY_3:
 			_shop_tab = 2
 			_rebuild_shop_contents()
+		elif kev.keycode == KEY_4:
+			_shop_tab = 3
+			_rebuild_shop_contents()
 		return
 
 	if upgrade_overlay.visible:
@@ -175,7 +180,13 @@ func _refresh_stats() -> void:
 		GameManager.active_relics.size(),
 		GameManager.MAX_RELIC_SLOTS,
 	]
-	shield_label.visible = GameManager.room_shield_active
+	shield_label.visible = GameManager.room_shield_active or GameManager.ward_totems > 0
+	if GameManager.room_shield_active and GameManager.ward_totems > 0:
+		shield_label.text = "ESCUDO RÚNICO + TÓTEM ×%d" % GameManager.ward_totems
+	elif GameManager.ward_totems > 0:
+		shield_label.text = "TÓTEM ESCUDO ×%d" % GameManager.ward_totems
+	else:
+		shield_label.text = "ESCUDO RÚNICO ACTIVO"
 
 	if _gold_lbl != null:
 		var core_txt: String = "  |  Núcleos: %d" % GameManager.boss_cores if GameManager.boss_cores > 0 else ""
@@ -193,9 +204,22 @@ func _refresh_stats() -> void:
 		var lvl: int = GameManager.get_weapon_level()
 		var lvl_str: String = " +%d" % lvl if lvl > 0 else ""
 		_weapon_lbl.text = "%s%s" % [str(w["title"]), lvl_str]
-		var w_icon_p: String = str(w.get("icon", ""))
-		if _weapon_icon_rect != null and not w_icon_p.is_empty() and ResourceLoader.exists(w_icon_p):
-			_weapon_icon_rect.texture = load(w_icon_p) as Texture2D
+		if _weapon_icon_rect != null:
+			_weapon_icon_rect.texture = _resolve_texture(str(w.get("icon", "")), str(w.get("fallback_icon", "")))
+	if _gadget_hud_lbl != null:
+		var g_parts: Array[String] = []
+		if GameManager.fire_bombs > 0:
+			g_parts.append("Bomba [F/Der]: %d/%d" % [GameManager.fire_bombs, GameManager.MAX_FIRE_BOMBS])
+		if GameManager.oil_floors_left > 0:
+			g_parts.append("Aceite (%dp)" % GameManager.oil_floors_left)
+		if GameManager.frost_floors_left > 0:
+			g_parts.append("Escarcha (%dp)" % GameManager.frost_floors_left)
+		if GameManager.lantern_floors_left > 0:
+			g_parts.append("Linterna (%dp)" % GameManager.lantern_floors_left)
+		if GameManager.smuggler_seals > 0:
+			g_parts.append("Sello ×%d" % GameManager.smuggler_seals)
+		_gadget_hud_lbl.visible = not g_parts.is_empty()
+		_gadget_hud_lbl.text = " • ".join(g_parts)
 
 
 func _on_screen_flash(color: Color, intensity: float) -> void:
@@ -514,7 +538,7 @@ func _show_game_over() -> void:
 	if _shop_overlay != null:
 		_shop_overlay.visible = false
 	var upgrades_count: int = GameManager.upgrades_collected.size()
-	summary_label.text = "Piso alcanzado: %d / %d\nEnemigos derrotados: %d  |  Jefes vencidos: %d\nOro guardado: %d  |  Acto máximo: %d" % [
+	summary_label.text = "Piso alcanzado: %d / %d\nEnemigos derrotados: %d  |  Jefes vencidos: %d\nOro guardado (70%%): %d  |  Botín conservado: 50%%  |  Acto máx: %d" % [
 		GameManager.current_room_depth,
 		GameManager.MAX_CAMPAIGN_FLOOR,
 		GameManager.enemies_killed,
@@ -621,6 +645,12 @@ func _build_campaign_hud_widgets() -> void:
 	_weapon_lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.82, 1.0))
 	w_row.add_child(_weapon_lbl)
 
+	_gadget_hud_lbl = Label.new()
+	_gadget_hud_lbl.visible = false
+	_gadget_hud_lbl.add_theme_font_size_override("font_size", 12)
+	_gadget_hud_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34, 1.0))
+	_campaign_strip.add_child(_gadget_hud_lbl)
+
 	var top_right: VBoxContainer = $MarginContainer/TopRight
 	_chamber_lbl = Label.new()
 	_chamber_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -654,7 +684,15 @@ func _refresh_act_retry_buttons() -> void:
 		_act_retry_box.add_child(btn)
 
 
-func _make_framed_icon(icon_path: String, box_size: int, accent: Color, corner_r: int = 8) -> PanelContainer:
+func _resolve_texture(icon_path: String, fallback_path: String = "") -> Texture2D:
+	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+		return load(icon_path) as Texture2D
+	if not fallback_path.is_empty() and ResourceLoader.exists(fallback_path):
+		return load(fallback_path) as Texture2D
+	return null
+
+
+func _make_framed_icon(icon_path: String, box_size: int, accent: Color, corner_r: int = 8, fallback_path: String = "") -> PanelContainer:
 	var art_frame: PanelContainer = PanelContainer.new()
 	art_frame.custom_minimum_size = Vector2(box_size, box_size)
 	art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -674,8 +712,9 @@ func _make_framed_icon(icon_path: String, box_size: int, accent: Color, corner_r
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
-		icon_rect.texture = load(icon_path) as Texture2D
+	var tex: Texture2D = _resolve_texture(icon_path, fallback_path)
+	if tex != null:
+		icon_rect.texture = tex
 	art_frame.add_child(icon_rect)
 	return art_frame
 
@@ -689,8 +728,8 @@ func _make_stat_pill(text: String, accent: Color, font_size: int = 13, auto_nega
 	pill_style.border_color = Color(tone.r, tone.g, tone.b, 0.56)
 	pill_style.set_border_width_all(1)
 	pill_style.set_corner_radius_all(11)
-	pill_style.content_margin_left = 9.0
-	pill_style.content_margin_right = 9.0
+	pill_style.content_margin_left = 8.0
+	pill_style.content_margin_right = 8.0
 	pill_style.content_margin_top = 3.0
 	pill_style.content_margin_bottom = 3.0
 	pill.add_theme_stylebox_override("panel", pill_style)
@@ -704,12 +743,55 @@ func _make_stat_pill(text: String, accent: Color, font_size: int = 13, auto_nega
 	return pill
 
 
+func _make_recipe_chip(icon_path: String, fallback_path: String, have: int, need: int) -> PanelContainer:
+	var met: bool = have >= need
+	var accent: Color = Color(0.32, 0.88, 0.56, 1.0) if met else Color(0.96, 0.36, 0.38, 1.0)
+	var p: PanelContainer = PanelContainer.new()
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color(accent.r, accent.g, accent.b, 0.14)
+	st.border_color = Color(accent.r, accent.g, accent.b, 0.58)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(7)
+	st.content_margin_left = 5.0
+	st.content_margin_right = 6.0
+	st.content_margin_top = 2.0
+	st.content_margin_bottom = 2.0
+	p.add_theme_stylebox_override("panel", st)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 3)
+	p.add_child(hb)
+
+	var tex: Texture2D = _resolve_texture(icon_path, fallback_path)
+	if tex != null:
+		var tr: TextureRect = TextureRect.new()
+		tr.custom_minimum_size = Vector2(16, 16)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture = tex
+		hb.add_child(tr)
+
+	var lbl: Label = Label.new()
+	lbl.text = "%d/%d" % [mini(have, need), need]
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", accent.lightened(0.25))
+	hb.add_child(lbl)
+	return p
+
+
+func _roll_shop_inventory(force_high_rarity: bool = false) -> void:
+	_shop_stock = GameManager.roll_shop_relics(force_high_rarity)
+	_shop_gadgets.clear()
+	for gid: String in GameManager.roll_shop_gadgets(4):
+		_shop_gadgets.append({"id": gid, "stock": 2 if gid == "fire_flask" else 1})
+
+
 func _open_shop_modal() -> void:
 	if _shop_overlay == null:
 		_create_shop_overlay()
 	if _shop_stock_floor != GameManager.current_room_depth:
 		_shop_stock_floor = GameManager.current_room_depth
-		_shop_stock = GameManager.roll_shop_relics()
+		_roll_shop_inventory(false)
 		_shop_tab = 0
 	_rebuild_shop_contents()
 	_shop_overlay.visible = true
@@ -733,7 +815,7 @@ func _create_shop_overlay() -> void:
 	_shop_overlay.add_child(center)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1040, 616)
+	panel.custom_minimum_size = Vector2(1100, 648)
 	var pstyle: StyleBoxFlat = StyleBoxFlat.new()
 	pstyle.bg_color = Color(0.055, 0.048, 0.08, 0.985)
 	pstyle.border_color = Color(0.76, 0.56, 0.24, 1.0)
@@ -741,7 +823,7 @@ func _create_shop_overlay() -> void:
 	pstyle.set_corner_radius_all(12)
 	pstyle.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
 	pstyle.shadow_size = 24
-	pstyle.set_content_margin_all(20)
+	pstyle.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", pstyle)
 	center.add_child(panel)
 
@@ -758,17 +840,19 @@ func _rebuild_shop_contents() -> void:
 	for c: Node in _shop_content.get_children():
 		c.queue_free()
 
-	# --- 1. Header Bar: Title + Visual Wallet Pills + Quick Sell + Close ---
+	var cur_act: int = clampi((GameManager.current_room_depth - 1) / 10 + 1, 1, 5)
+
+	# --- 1. Header Bar: Title + Visual Wallet Pills + Smart Sell + Close ---
 	var header: HBoxContainer = HBoxContainer.new()
-	header.custom_minimum_size = Vector2(0, 40)
-	header.add_theme_constant_override("separation", 10)
+	header.custom_minimum_size = Vector2(0, 38)
+	header.add_theme_constant_override("separation", 8)
 	_shop_content.add_child(header)
 
 	var h_title: Label = Label.new()
-	h_title.text = "MERCADER ERRANTE"
+	h_title.text = "MERCADER ERRANTE • ACTO %d" % cur_act
 	h_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h_title.add_theme_font_size_override("font_size", 22)
+	h_title.add_theme_font_size_override("font_size", 20)
 	h_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34, 1.0))
 	header.add_child(h_title)
 
@@ -778,36 +862,52 @@ func _rebuild_shop_contents() -> void:
 		"res://assets/icons/loot/loot_boss_heart.png",
 		Color(0.92, 0.32, 0.42, 1.0) if GameManager.boss_cores > 0 else Color(0.46, 0.42, 0.48, 1.0)
 	))
+	var ingot_cnt: int = int(GameManager.loot_bag.get("cursed_ingot", 0))
+	if ingot_cnt > 0 or GameManager.current_room_depth >= 6:
+		header.add_child(_make_wallet_pill(
+			"×%d" % ingot_cnt,
+			"res://assets/icons/loot/loot_cursed_ingot.png",
+			Color(1.0, 0.56, 0.16, 1.0) if ingot_cnt > 0 else Color(0.46, 0.42, 0.48, 1.0),
+			"res://assets/icons/loot/loot_brute_plate.png"
+		))
+	var shard_cnt: int = int(GameManager.loot_bag.get("abyss_shard", 0))
+	if shard_cnt > 0 or GameManager.current_room_depth >= 30:
+		header.add_child(_make_wallet_pill(
+			"×%d" % shard_cnt,
+			"res://assets/icons/loot/loot_abyss_shard.png",
+			Color(0.76, 0.36, 1.0, 1.0) if shard_cnt > 0 else Color(0.46, 0.42, 0.48, 1.0),
+			"res://assets/icons/loot/loot_wraith_essence.png"
+		))
 	header.add_child(_make_wallet_pill(
 		"%d/%d" % [GameManager.flask_charges, GameManager.MAX_FLASKS],
 		"res://assets/icons/shop/icon_blood_flask.png",
 		Color(0.92, 0.24, 0.28, 1.0)
 	))
 
-	var sell_val: int = GameManager.get_loot_total_value()
-	if sell_val > 0:
+	var common_val: int = GameManager.get_common_loot_value()
+	if common_val > 0:
 		var q_sell: Button = Button.new()
-		q_sell.text = "Vender Botín (+%d)" % sell_val
+		q_sell.text = "Vender Común (+%d)" % common_val
 		q_sell.custom_minimum_size = Vector2(0, 34)
 		q_sell.focus_mode = Control.FOCUS_NONE
 		q_sell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		_style_shop_btn(q_sell, Color(0.26, 0.84, 0.48, 1.0), false, false)
 		q_sell.pressed.connect(func() -> void:
-			if GameManager.sell_all_loot() > 0:
+			if GameManager.sell_common_loot() > 0:
 				_rebuild_shop_contents()
 		)
 		header.add_child(q_sell)
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "Cerrar [ESC]"
-	close_btn.custom_minimum_size = Vector2(108, 34)
+	close_btn.custom_minimum_size = Vector2(104, 34)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_style_shop_btn(close_btn, Color(0.72, 0.42, 0.42, 1.0), false, false)
 	close_btn.pressed.connect(_close_shop_modal)
 	header.add_child(close_btn)
 
-	# --- 2. Thin Gold Divider & Visual Category Tabs ---
+	# --- 2. Thin Gold Divider & 4 Visual Category Tabs ---
 	var sep: HSeparator = HSeparator.new()
 	var sep_st: StyleBoxLine = StyleBoxLine.new()
 	sep_st.color = Color(0.76, 0.56, 0.24, 0.30)
@@ -816,78 +916,79 @@ func _rebuild_shop_contents() -> void:
 	_shop_content.add_child(sep)
 
 	var tabs_bar: HBoxContainer = HBoxContainer.new()
-	tabs_bar.custom_minimum_size = Vector2(0, 42)
+	tabs_bar.custom_minimum_size = Vector2(0, 40)
 	tabs_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs_bar.add_theme_constant_override("separation", 12)
+	tabs_bar.add_theme_constant_override("separation", 10)
 	_shop_content.add_child(tabs_bar)
 
 	var cur_w: Dictionary = GameManager.get_equipped_weapon()
-	tabs_bar.add_child(_make_shop_tab_btn("ESPADAS Y FORJA", str(cur_w["icon"]), 0, Color(1.0, 0.78, 0.30, 1.0)))
+	tabs_bar.add_child(_make_shop_tab_btn("[1] ESPADAS (%d/10)" % GameManager.owned_weapons.size(), str(cur_w["icon"]), 0, Color(1.0, 0.78, 0.30, 1.0), str(cur_w.get("fallback_icon", ""))))
+	tabs_bar.add_child(_make_shop_tab_btn("[2] ARTILUGIOS", "res://assets/icons/gadgets/gadget_fire_flask.png", 1, Color(1.0, 0.48, 0.22, 1.0), "res://assets/icons/shop/icon_blood_flask.png"))
 	tabs_bar.add_child(_make_shop_tab_btn(
-		"RELIQUIAS  %d/%d" % [GameManager.active_relics.size(), GameManager.MAX_RELIC_SLOTS],
+		"[3] RELIQUIAS  %d/%d" % [GameManager.active_relics.size(), GameManager.MAX_RELIC_SLOTS],
 		"res://assets/icons/relics/runic_shield.png",
-		1,
+		2,
 		Color(0.42, 0.78, 1.0, 1.0)
 	))
 	var loot_cnt: int = GameManager.get_loot_total_count()
-	var loot_tab_lbl: String = "BOTÍN  ×%d" % loot_cnt if loot_cnt > 0 else "BOTÍN"
-	tabs_bar.add_child(_make_shop_tab_btn(loot_tab_lbl, "res://assets/icons/loot/loot_skeleton_skull.png", 2, Color(0.42, 0.90, 0.56, 1.0)))
+	var loot_tab_lbl: String = "[4] BOTÍN  ×%d" % loot_cnt if loot_cnt > 0 else "[4] BOTÍN"
+	tabs_bar.add_child(_make_shop_tab_btn(loot_tab_lbl, "res://assets/icons/loot/loot_skeleton_skull.png", 3, Color(0.42, 0.90, 0.56, 1.0)))
 
 	# --- 3. Active Tab Body ---
 	var body: VBoxContainer = VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 14)
+	body.add_theme_constant_override("separation", 12)
 	_shop_content.add_child(body)
 
-	if _shop_tab == 0:
-		_build_shop_weapons_tab(body)
-	elif _shop_tab == 1:
-		_build_shop_relics_tab(body)
-	else:
-		_build_shop_loot_tab(body)
+	match _shop_tab:
+		0: _build_shop_weapons_tab(body)
+		1: _build_shop_gadgets_tab(body)
+		2: _build_shop_relics_tab(body)
+		_: _build_shop_loot_tab(body)
 
 
-func _make_wallet_pill(text: String, icon_path: String, accent: Color) -> PanelContainer:
+func _make_wallet_pill(text: String, icon_path: String, accent: Color, fallback_path: String = "") -> PanelContainer:
 	var p: PanelContainer = PanelContainer.new()
-	p.custom_minimum_size = Vector2(0, 34)
+	p.custom_minimum_size = Vector2(0, 32)
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = Color(0.09, 0.08, 0.13, 0.96)
 	st.border_color = Color(accent.r, accent.g, accent.b, 0.55)
 	st.set_border_width_all(1)
 	st.set_corner_radius_all(16)
-	st.content_margin_left = 12.0
-	st.content_margin_right = 12.0
+	st.content_margin_left = 10.0
+	st.content_margin_right = 10.0
 	st.content_margin_top = 4.0
 	st.content_margin_bottom = 4.0
 	p.add_theme_stylebox_override("panel", st)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 5)
 	p.add_child(hb)
 
-	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+	var tex: Texture2D = _resolve_texture(icon_path, fallback_path)
+	if tex != null:
 		var tr: TextureRect = TextureRect.new()
-		tr.custom_minimum_size = Vector2(20, 20)
+		tr.custom_minimum_size = Vector2(18, 18)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.texture = load(icon_path) as Texture2D
+		tr.texture = tex
 		hb.add_child(tr)
 
 	var lbl: Label = Label.new()
 	lbl.text = text
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", 13)
 	lbl.add_theme_color_override("font_color", accent.lightened(0.20))
 	hb.add_child(lbl)
 	return p
 
 
-func _make_shop_tab_btn(title: String, icon_path: String, tab_idx: int, accent: Color) -> Button:
+func _make_shop_tab_btn(title: String, icon_path: String, tab_idx: int, accent: Color, fallback_path: String = "") -> Button:
 	var active: bool = (_shop_tab == tab_idx)
 	var btn: Button = Button.new()
-	btn.custom_minimum_size = Vector2(236, 40)
+	btn.custom_minimum_size = Vector2(218, 38)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
@@ -909,23 +1010,24 @@ func _make_shop_tab_btn(title: String, icon_path: String, tab_idx: int, accent: 
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 7)
 	btn.add_child(hb)
 
-	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+	var tex: Texture2D = _resolve_texture(icon_path, fallback_path)
+	if tex != null:
 		var ic: TextureRect = TextureRect.new()
-		ic.custom_minimum_size = Vector2(22, 22)
+		ic.custom_minimum_size = Vector2(20, 20)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ic.texture = load(icon_path) as Texture2D
+		ic.texture = tex
 		hb.add_child(ic)
 
 	var lbl: Label = Label.new()
 	lbl.text = title
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", 13)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88, 1.0) if active else Color(0.76, 0.72, 0.68, 1.0))
 	hb.add_child(lbl)
 
@@ -937,9 +1039,9 @@ func _make_shop_tab_btn(title: String, icon_path: String, tab_idx: int, accent: 
 
 
 func _build_shop_weapons_tab(body: VBoxContainer) -> void:
-	# Top Action Duo: Blacksmith Forge + Blood Flask
+	# Top Action Duo: Blacksmith Forge (+1..+10) + Blood Flask
 	var duo_row: HBoxContainer = HBoxContainer.new()
-	duo_row.add_theme_constant_override("separation", 16)
+	duo_row.add_theme_constant_override("separation", 14)
 	body.add_child(duo_row)
 
 	var w_cur: Dictionary = GameManager.get_equipped_weapon()
@@ -948,13 +1050,14 @@ func _build_shop_weapons_tab(body: VBoxContainer) -> void:
 	var f_maxed: bool = bool(f_cost["maxed"])
 	var f_g: int = int(f_cost["gold"])
 	var f_c: int = int(f_cost["cores"])
-	var f_btn: String = "MÁXIMO" if f_maxed else ("FORJAR  %d ORO" % f_g if f_c <= 0 else "FORJAR  %d + %d ◆" % [f_g, f_c])
-	var f_dis: bool = f_maxed or GameManager.gold < f_g or GameManager.boss_cores < f_c
+	var f_loot: Dictionary = f_cost.get("loot", {}) as Dictionary
+	var f_btn: String = "FORJA MÁX (+10)" if f_maxed else "FORJAR +%d • %d ORO" % [w_lvl + 1, f_g]
+	var f_dis: bool = f_maxed or GameManager.gold < f_g or GameManager.boss_cores < f_c or not GameManager.can_afford_loot(f_loot)
 	var f_pills: Array[String] = ["+%d → +%d" % [w_lvl, w_lvl + 1], "+12% DAÑO"]
 	if f_maxed:
-		f_pills = ["NIVEL +%d" % w_lvl, "POTENCIA MÁX"]
+		f_pills = ["NIVEL +10", "POTENCIA MÁX"]
 	var forge_card: PanelContainer = _make_shop_duo_card(
-		"Forja: %s" % str(w_cur["title"]),
+		"Forja: %s (+%d/%d)" % [str(w_cur["title"]), w_lvl, GameManager.MAX_FORGE_LEVEL],
 		f_pills,
 		"res://assets/icons/shop/icon_whetstone_forge.png",
 		Color(1.0, 0.68, 0.24, 1.0),
@@ -962,7 +1065,9 @@ func _build_shop_weapons_tab(body: VBoxContainer) -> void:
 		f_dis,
 		func() -> void:
 			GameManager.upgrade_equipped_weapon()
-			_rebuild_shop_contents()
+			_rebuild_shop_contents(),
+		0 if f_maxed else f_c,
+		{} if f_maxed else f_loot
 	)
 	duo_row.add_child(forge_card)
 
@@ -973,7 +1078,7 @@ func _build_shop_weapons_tab(body: VBoxContainer) -> void:
 		["+38% VIDA", "CARGAS %d/%d" % [GameManager.flask_charges, GameManager.MAX_FLASKS]],
 		"res://assets/icons/shop/icon_blood_flask.png",
 		Color(0.92, 0.24, 0.30, 1.0),
-		"LLENO" if flask_full else "COMPRAR  %d ORO" % GameManager.FLASK_COST,
+		"LLENO" if flask_full else "COMPRAR • %d ORO" % GameManager.FLASK_COST,
 		flask_dis,
 		func() -> void:
 			GameManager.buy_flask()
@@ -981,59 +1086,77 @@ func _build_shop_weapons_tab(body: VBoxContainer) -> void:
 	)
 	duo_row.add_child(flask_card)
 
-	# Bottom Row: 5 Tall Framed Sword Cards
-	var swords_row: HBoxContainer = HBoxContainer.new()
-	swords_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	swords_row.add_theme_constant_override("separation", 12)
-	body.add_child(swords_row)
+	# Bottom Area: Scrollable 5-column grid of all 10 Act 1-5 Swords
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
+
+	var swords_grid: GridContainer = GridContainer.new()
+	swords_grid.columns = 5
+	swords_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	swords_grid.add_theme_constant_override("h_separation", 10)
+	swords_grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(swords_grid)
 
 	for wid: String in GameManager.WEAPON_ORDER:
-		swords_row.add_child(_make_shop_sword_card(wid))
+		swords_grid.add_child(_make_shop_sword_card(wid))
 
 
-func _make_shop_duo_card(title: String, pills: Array[String], icon_path: String, accent: Color, btn_txt: String, disabled: bool, on_click: Callable) -> PanelContainer:
+func _make_shop_duo_card(title: String, pills: Array[String], icon_path: String, accent: Color, btn_txt: String, disabled: bool, on_click: Callable, extra_cores: int = 0, extra_loot: Dictionary = {}) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.custom_minimum_size = Vector2(0, 96)
+	pc.custom_minimum_size = Vector2(0, 92)
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = Color(0.085, 0.072, 0.115, 0.97)
 	st.border_color = accent.darkened(0.14)
 	st.set_border_width_all(2)
 	st.set_corner_radius_all(10)
-	st.content_margin_left = 14.0
-	st.content_margin_right = 14.0
-	st.content_margin_top = 12.0
-	st.content_margin_bottom = 12.0
+	st.content_margin_left = 12.0
+	st.content_margin_right = 12.0
+	st.content_margin_top = 10.0
+	st.content_margin_bottom = 10.0
 	pc.add_theme_stylebox_override("panel", st)
 
 	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
+	hb.add_theme_constant_override("separation", 12)
 	pc.add_child(hb)
 
-	hb.add_child(_make_framed_icon(icon_path, 70, accent, 8))
+	hb.add_child(_make_framed_icon(icon_path, 68, accent, 8))
 
 	var mid: VBoxContainer = VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid.add_theme_constant_override("separation", 6)
+	mid.add_theme_constant_override("separation", 5)
 	hb.add_child(mid)
 
 	var tl: Label = Label.new()
 	tl.text = title
-	tl.add_theme_font_size_override("font_size", 15)
+	tl.add_theme_font_size_override("font_size", 14)
 	tl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88, 1.0))
 	mid.add_child(tl)
 
 	var pills_row: HBoxContainer = HBoxContainer.new()
-	pills_row.add_theme_constant_override("separation", 6)
+	pills_row.add_theme_constant_override("separation", 5)
 	mid.add_child(pills_row)
 	for ptxt: String in pills:
-		pills_row.add_child(_make_stat_pill(ptxt, accent, 12, false))
+		pills_row.add_child(_make_stat_pill(ptxt, accent, 11, false))
+	if extra_cores > 0:
+		pills_row.add_child(_make_recipe_chip("res://assets/icons/loot/loot_boss_heart.png", "", GameManager.boss_cores, extra_cores))
+	for lid_var: Variant in extra_loot.keys():
+		var lid: String = str(lid_var)
+		var item: Dictionary = GameManager.LOOT_CATALOG.get(lid, {}) as Dictionary
+		pills_row.add_child(_make_recipe_chip(
+			str(item.get("icon", "")),
+			str(item.get("fallback_icon", "")),
+			int(GameManager.loot_bag.get(lid, 0)),
+			int(extra_loot[lid_var])
+		))
 
 	var act_btn: Button = Button.new()
 	act_btn.text = btn_txt
 	act_btn.disabled = disabled
-	act_btn.custom_minimum_size = Vector2(158, 42)
+	act_btn.custom_minimum_size = Vector2(162, 40)
 	act_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	act_btn.focus_mode = Control.FOCUS_NONE
 	act_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if disabled else Control.CURSOR_POINTING_HAND
@@ -1046,70 +1169,95 @@ func _make_shop_duo_card(title: String, pills: Array[String], icon_path: String,
 func _make_shop_sword_card(wid: String) -> PanelContainer:
 	var w: Dictionary = GameManager.WEAPONS[wid] as Dictionary
 	var accent: Color = w["accent"] as Color
+	var act_req: int = int(w.get("act_req", 1))
+	var act_unlocked: bool = GameManager.is_weapon_act_unlocked(wid)
 	var owned: bool = bool(GameManager.owned_weapons.get(wid, false))
 	var equipped: bool = (GameManager.equipped_weapon_id == wid)
 	var w_lvl: int = GameManager.get_weapon_level(wid)
 	var g_req: int = int(w["price"])
 	var c_req: int = int(w.get("core_cost", 0))
-	var dis: bool = equipped or (not owned and (GameManager.gold < g_req or GameManager.boss_cores < c_req))
+	var l_req: Dictionary = w.get("loot_cost", {}) as Dictionary
+	var can_buy: bool = act_unlocked and GameManager.gold >= g_req and GameManager.boss_cores >= c_req and GameManager.can_afford_loot(l_req)
+	var dis: bool = equipped or (not owned and not can_buy)
 
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.custom_minimum_size = Vector2(186, 336)
+	pc.custom_minimum_size = Vector2(190, 316)
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.11, 0.095, 0.14, 0.99) if equipped else Color(0.08, 0.068, 0.108, 0.97)
-	st.border_color = accent.lightened(0.22) if equipped else accent.darkened(0.18)
+	st.bg_color = Color(0.11, 0.095, 0.14, 0.99) if equipped else (Color(0.08, 0.068, 0.108, 0.97) if act_unlocked else Color(0.055, 0.048, 0.072, 0.85))
+	st.border_color = accent.lightened(0.22) if equipped else (accent.darkened(0.18) if act_unlocked else Color(0.32, 0.24, 0.30, 0.72))
 	st.set_border_width_all(3 if equipped else 2)
 	st.set_corner_radius_all(10)
-	st.shadow_color = Color(accent.r, accent.g, accent.b, 0.35 if equipped else 0.14)
-	st.shadow_size = 12 if equipped else 6
-	st.set_content_margin_all(10)
+	st.shadow_color = Color(accent.r, accent.g, accent.b, 0.35 if equipped else 0.12)
+	st.shadow_size = 10 if equipped else 5
+	st.set_content_margin_all(9)
 	pc.add_theme_stylebox_override("panel", st)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 7)
+	vb.add_theme_constant_override("separation", 5)
+	vb.modulate = Color.WHITE if (act_unlocked or owned) else Color(0.75, 0.72, 0.78, 0.85)
 	pc.add_child(vb)
 
 	# Top status badge
 	var tag_row: HBoxContainer = HBoxContainer.new()
 	tag_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(tag_row)
-	var status_txt: String = "EQUIPADA" if equipped else ("EN POSESIÓN" if owned else _get_weapon_tag(wid))
-	var status_col: Color = Color(1.0, 0.82, 0.30, 1.0) if equipped else (Color(0.42, 0.88, 0.64, 1.0) if owned else accent)
-	tag_row.add_child(_make_stat_pill(status_txt, status_col, 11, false))
+	var status_txt: String = "EQUIPADA" if equipped else ("EN POSESIÓN" if owned else ("BLOQ. ACTO %d" % act_req if not act_unlocked else "A%d • %s" % [act_req, str(w.get("tier_tag", "ARMA"))]))
+	var status_col: Color = Color(1.0, 0.82, 0.30, 1.0) if equipped else (Color(0.42, 0.88, 0.64, 1.0) if owned else (Color(0.92, 0.40, 0.36, 1.0) if not act_unlocked else accent))
+	tag_row.add_child(_make_stat_pill(status_txt, status_col, 10, false))
 
-	# Framed artwork (106x106)
+	# Framed artwork (88x88)
 	var art_c: CenterContainer = CenterContainer.new()
 	vb.add_child(art_c)
-	art_c.add_child(_make_framed_icon(str(w["icon"]), 106, accent, 8))
+	art_c.add_child(_make_framed_icon(str(w["icon"]), 88, accent, 8, str(w.get("fallback_icon", ""))))
 
-	# Short Weapon Name (+forge level if > 0)
+	# Weapon Name (+forge level if > 0)
 	var tl: Label = Label.new()
 	var lvl_suf: String = " +%d" % w_lvl if w_lvl > 0 else ""
 	tl.text = "%s%s" % [str(w["title"]), lvl_suf]
-	tl.custom_minimum_size = Vector2(0, 38)
+	tl.custom_minimum_size = Vector2(0, 32)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	tl.add_theme_font_size_override("font_size", 14)
+	tl.add_theme_font_size_override("font_size", 13)
 	tl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88, 1.0))
 	vb.add_child(tl)
 
-	# Ultra-concise stat pills
+	# Concise Stat Pills
 	var pbox: VBoxContainer = VBoxContainer.new()
 	pbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	pbox.add_theme_constant_override("separation", 4)
+	pbox.add_theme_constant_override("separation", 3)
 	vb.add_child(pbox)
-	for ptxt: String in _get_weapon_shop_pills(wid):
-		pbox.add_child(_make_stat_pill(ptxt, accent, 11, true))
+	var raw_pills: Variant = w.get("stats_pills", [])
+	var pills_arr: Array = raw_pills as Array if raw_pills is Array else []
+	for p_item: Variant in pills_arr:
+		pbox.add_child(_make_stat_pill(str(p_item), accent, 10, true))
+
+	# Compact Trophy/Core Recipe Row (only when unowned)
+	if not owned and (c_req > 0 or not l_req.is_empty()):
+		var rec_row: HBoxContainer = HBoxContainer.new()
+		rec_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		rec_row.add_theme_constant_override("separation", 4)
+		vb.add_child(rec_row)
+		for lid_var: Variant in l_req.keys():
+			var lid: String = str(lid_var)
+			var litem: Dictionary = GameManager.LOOT_CATALOG.get(lid, {}) as Dictionary
+			rec_row.add_child(_make_recipe_chip(
+				str(litem.get("icon", "")),
+				str(litem.get("fallback_icon", "")),
+				int(GameManager.loot_bag.get(lid, 0)),
+				int(l_req[lid_var])
+			))
+		if c_req > 0:
+			rec_row.add_child(_make_recipe_chip("res://assets/icons/loot/loot_boss_heart.png", "", GameManager.boss_cores, c_req))
 
 	# Action Button
-	var b_txt: String = "EQUIPADA" if equipped else ("EQUIPAR" if owned else ("%d ORO" % g_req if c_req <= 0 else "%d ORO + %d ◆" % [g_req, c_req]))
+	var b_txt: String = "EQUIPADA" if equipped else ("EQUIPAR" if owned else ("REQUIERE ACTO %d" % act_req if not act_unlocked else "FORJAR • %d ORO" % g_req))
 	var b: Button = Button.new()
 	b.text = b_txt
 	b.disabled = dis
-	b.custom_minimum_size = Vector2(0, 36)
+	b.custom_minimum_size = Vector2(0, 34)
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_ARROW if dis else Control.CURSOR_POINTING_HAND
 	_style_shop_btn(b, Color(0.32, 0.86, 0.62, 1.0) if (owned and not equipped) else accent, dis, equipped)
@@ -1121,16 +1269,166 @@ func _make_shop_sword_card(wid: String) -> PanelContainer:
 	return pc
 
 
+func _build_shop_gadgets_tab(body: VBoxContainer) -> void:
+	var top_bar: HBoxContainer = HBoxContainer.new()
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 10)
+	body.add_child(top_bar)
+
+	top_bar.add_child(_make_stat_pill("BOMBAS [F/DER]: %d/%d" % [GameManager.fire_bombs, GameManager.MAX_FIRE_BOMBS], Color(1.0, 0.46, 0.18, 1.0), 12, false))
+	if GameManager.oil_floors_left > 0:
+		top_bar.add_child(_make_stat_pill("ACEITE: %dP" % GameManager.oil_floors_left, Color(1.0, 0.78, 0.24, 1.0), 12, false))
+	if GameManager.frost_floors_left > 0:
+		top_bar.add_child(_make_stat_pill("ESCARCHA: %dP" % GameManager.frost_floors_left, Color(0.36, 0.88, 1.0, 1.0), 12, false))
+	if GameManager.lantern_floors_left > 0:
+		top_bar.add_child(_make_stat_pill("LINTERNA: %dP" % GameManager.lantern_floors_left, Color(0.68, 0.38, 1.0, 1.0), 12, false))
+	if GameManager.ward_totems > 0:
+		top_bar.add_child(_make_stat_pill("TÓTEM: %d/%d" % [GameManager.ward_totems, GameManager.MAX_WARD_TOTEMS], Color(0.32, 0.68, 1.0, 1.0), 12, false))
+	if GameManager.smuggler_seals > 0:
+		top_bar.add_child(_make_stat_pill("SELLOS: ×%d" % GameManager.smuggler_seals, Color(0.92, 0.30, 0.42, 1.0), 12, false))
+
+	var rr_cost: int = GameManager.get_shop_reroll_cost()
+	var rr_btn: Button = Button.new()
+	rr_btn.text = "Renovar Stock (%d ORO)" % rr_cost
+	rr_btn.disabled = GameManager.gold < rr_cost
+	rr_btn.custom_minimum_size = Vector2(180, 32)
+	rr_btn.focus_mode = Control.FOCUS_NONE
+	rr_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if rr_btn.disabled else Control.CURSOR_POINTING_HAND
+	_style_shop_btn(rr_btn, Color(1.0, 0.78, 0.30, 1.0), rr_btn.disabled, false)
+	rr_btn.pressed.connect(func() -> void:
+		if GameManager.spend_reroll_gold():
+			_roll_shop_inventory(false)
+			_rebuild_shop_contents()
+	)
+	top_bar.add_child(rr_btn)
+
+	var gad_row: HBoxContainer = HBoxContainer.new()
+	gad_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	gad_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gad_row.add_theme_constant_override("separation", 16)
+	body.add_child(gad_row)
+
+	for entry: Dictionary in _shop_gadgets:
+		gad_row.add_child(_make_shop_gadget_card(entry))
+
+
+func _make_shop_gadget_card(entry: Dictionary) -> PanelContainer:
+	var gid: String = str(entry.get("id", ""))
+	var stock_left: int = int(entry.get("stock", 0))
+	var g: Dictionary = GameManager.GADGET_CATALOG[gid] as Dictionary
+	var accent: Color = g["accent"] as Color
+	var price: int = GameManager.get_gadget_price(gid)
+	var at_cap: bool = GameManager.is_gadget_at_cap(gid)
+	var sold_out: bool = stock_left <= 0
+	var dis: bool = sold_out or at_cap or GameManager.gold < price
+	var b_txt: String = "AGOTADO" if sold_out else ("AL MÁXIMO" if at_cap else "COMPRAR • %d ORO" % price)
+
+	var pc: PanelContainer = PanelContainer.new()
+	pc.custom_minimum_size = Vector2(236, 386)
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color(0.08, 0.068, 0.11, 0.98)
+	st.border_color = accent.darkened(0.14)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(10)
+	st.shadow_color = Color(accent.r, accent.g, accent.b, 0.18)
+	st.shadow_size = 9
+	st.set_content_margin_all(12)
+	pc.add_theme_stylebox_override("panel", st)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	vb.modulate = Color.WHITE if not sold_out else Color(0.65, 0.62, 0.68, 0.80)
+	pc.add_child(vb)
+
+	var top_bar: HBoxContainer = HBoxContainer.new()
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 6)
+	vb.add_child(top_bar)
+	top_bar.add_child(_make_stat_pill(str(g.get("tag", "ARTILUGIO")), accent, 11, false))
+	top_bar.add_child(_make_stat_pill("STOCK %d" % stock_left, Color(0.75, 0.72, 0.66, 1.0), 11, false))
+
+	var art_c: CenterContainer = CenterContainer.new()
+	vb.add_child(art_c)
+	art_c.add_child(_make_framed_icon(str(g.get("icon", "")), 132, accent, 8, str(g.get("fallback_icon", ""))))
+
+	var tl: Label = Label.new()
+	tl.text = str(g["title"])
+	tl.custom_minimum_size = Vector2(0, 42)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	tl.add_theme_font_size_override("font_size", 16)
+	tl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86, 1.0))
+	vb.add_child(tl)
+
+	var sbox: VBoxContainer = VBoxContainer.new()
+	sbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	sbox.add_theme_constant_override("separation", 4)
+	vb.add_child(sbox)
+	var raw_pills: Variant = g.get("pills", [])
+	var plist: Array = raw_pills as Array if raw_pills is Array else []
+	for p_item: Variant in plist:
+		sbox.add_child(_make_stat_pill(str(p_item), accent, 12, false))
+
+	var b: Button = Button.new()
+	b.text = b_txt
+	b.disabled = dis
+	b.custom_minimum_size = Vector2(0, 38)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_ARROW if dis else Control.CURSOR_POINTING_HAND
+	_style_shop_btn(b, accent, dis, sold_out)
+	b.pressed.connect(func() -> void:
+		if GameManager.buy_gadget(gid):
+			entry["stock"] = maxi(stock_left - 1, 0)
+			_rebuild_shop_contents()
+	)
+	vb.add_child(b)
+	return pc
+
+
 func _build_shop_relics_tab(body: VBoxContainer) -> void:
 	var slots_full: bool = GameManager.active_relics.size() >= GameManager.MAX_RELIC_SLOTS
-	var top_c: CenterContainer = CenterContainer.new()
-	body.add_child(top_c)
-	top_c.add_child(_make_stat_pill(
+	var top_bar: HBoxContainer = HBoxContainer.new()
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 12)
+	body.add_child(top_bar)
+
+	top_bar.add_child(_make_stat_pill(
 		"RANURAS ACTIVAS: %d / %d" % [GameManager.active_relics.size(), GameManager.MAX_RELIC_SLOTS],
 		Color(0.96, 0.36, 0.38, 1.0) if slots_full else Color(0.42, 0.78, 1.0, 1.0),
 		13,
 		false
 	))
+
+	var rr_cost: int = GameManager.get_shop_reroll_cost()
+	var rr_btn: Button = Button.new()
+	rr_btn.text = "Renovar (%d ORO)" % rr_cost
+	rr_btn.disabled = GameManager.gold < rr_cost
+	rr_btn.custom_minimum_size = Vector2(150, 32)
+	rr_btn.focus_mode = Control.FOCUS_NONE
+	rr_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if rr_btn.disabled else Control.CURSOR_POINTING_HAND
+	_style_shop_btn(rr_btn, Color(1.0, 0.78, 0.30, 1.0), rr_btn.disabled, false)
+	rr_btn.pressed.connect(func() -> void:
+		if GameManager.spend_reroll_gold():
+			_roll_shop_inventory(false)
+			_rebuild_shop_contents()
+	)
+	top_bar.add_child(rr_btn)
+
+	if GameManager.smuggler_seals > 0:
+		var seal_btn: Button = Button.new()
+		seal_btn.text = "Usar Sello (×%d) • ÉPICA+ -15%%" % GameManager.smuggler_seals
+		seal_btn.custom_minimum_size = Vector2(226, 32)
+		seal_btn.focus_mode = Control.FOCUS_NONE
+		seal_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_style_shop_btn(seal_btn, Color(0.92, 0.30, 0.42, 1.0), false, false)
+		seal_btn.pressed.connect(func() -> void:
+			if GameManager.use_smuggler_seal_reroll():
+				_roll_shop_inventory(true)
+				_rebuild_shop_contents()
+		)
+		top_bar.add_child(seal_btn)
 
 	var rel_row: HBoxContainer = HBoxContainer.new()
 	rel_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1156,7 +1454,7 @@ func _make_shop_relic_card(u: Dictionary) -> PanelContainer:
 	var btn_label: String = "ADQUIRIDA" if owned_rel else ("RANURAS LLENAS" if full_slots else "COMPRAR • %d ORO" % price)
 
 	var pc: PanelContainer = PanelContainer.new()
-	pc.custom_minimum_size = Vector2(278, 396)
+	pc.custom_minimum_size = Vector2(278, 392)
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = Color(0.08, 0.065, 0.105, 0.98)
 	st.border_color = accent.darkened(0.12)
@@ -1168,19 +1466,22 @@ func _make_shop_relic_card(u: Dictionary) -> PanelContainer:
 	pc.add_theme_stylebox_override("panel", st)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 9)
+	vb.add_theme_constant_override("separation", 8)
 	pc.add_child(vb)
 
 	# Rarity badge row
 	var top_bar: HBoxContainer = HBoxContainer.new()
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 6)
 	vb.add_child(top_bar)
 	top_bar.add_child(_make_stat_pill(str(u["rarity"]), accent, 12, false))
+	if GameManager.shop_relic_discount > 0.0:
+		top_bar.add_child(_make_stat_pill("-15% SELLO", Color(0.92, 0.30, 0.42, 1.0), 11, false))
 
-	# Large Framed Artwork (148x148)
+	# Large Framed Artwork (144x144)
 	var art_c: CenterContainer = CenterContainer.new()
 	vb.add_child(art_c)
-	art_c.add_child(_make_framed_icon(str(u["icon"]), 148, accent, 8))
+	art_c.add_child(_make_framed_icon(str(u["icon"]), 144, accent, 8))
 
 	# Relic Title
 	var tl: Label = Label.new()
@@ -1220,15 +1521,14 @@ func _make_shop_relic_card(u: Dictionary) -> PanelContainer:
 
 func _build_shop_loot_tab(body: VBoxContainer) -> void:
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
 	body.add_child(grid)
 
-	var catalog_order: Array[String] = ["skeleton_skull", "archer_arrowhead", "necro_tome", "brute_plate", "wraith_essence", "boss_heart"]
-	for lid: String in catalog_order:
+	for lid: String in GameManager.LOOT_ORDER:
 		if not GameManager.LOOT_CATALOG.has(lid):
 			continue
 		var item: Dictionary = GameManager.LOOT_CATALOG[lid] as Dictionary
@@ -1236,117 +1536,123 @@ func _build_shop_loot_tab(body: VBoxContainer) -> void:
 		var qty: int = GameManager.boss_cores if is_core else int(GameManager.loot_bag.get(lid, 0))
 		grid.add_child(_make_shop_loot_card(item, qty, is_core))
 
-	var sell_val: int = GameManager.get_loot_total_value()
-	var sell_wrap: CenterContainer = CenterContainer.new()
-	body.add_child(sell_wrap)
+	var common_val: int = GameManager.get_common_loot_value()
+	var total_val: int = GameManager.get_loot_total_value()
+	var sell_row: HBoxContainer = HBoxContainer.new()
+	sell_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	sell_row.add_theme_constant_override("separation", 16)
+	body.add_child(sell_row)
 
-	var sell_all_btn: Button = Button.new()
-	sell_all_btn.text = "VENDER TODO EL BOTÍN (+%d ORO)" % sell_val if sell_val > 0 else "SIN BOTÍN EN LA BOLSA"
-	sell_all_btn.disabled = sell_val <= 0
-	sell_all_btn.custom_minimum_size = Vector2(360, 46)
-	sell_all_btn.focus_mode = Control.FOCUS_NONE
-	sell_all_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if sell_val <= 0 else Control.CURSOR_POINTING_HAND
-	_style_shop_btn(sell_all_btn, Color(0.32, 0.88, 0.52, 1.0), sell_val <= 0, false)
-	sell_all_btn.pressed.connect(func() -> void:
-		if GameManager.sell_all_loot() > 0:
+	var sell_common_btn: Button = Button.new()
+	sell_common_btn.text = "VENDER BOTÍN COMÚN (+%d ORO)" % common_val if common_val > 0 else "SIN BOTÍN COMÚN"
+	sell_common_btn.disabled = common_val <= 0
+	sell_common_btn.custom_minimum_size = Vector2(300, 44)
+	sell_common_btn.focus_mode = Control.FOCUS_NONE
+	sell_common_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if common_val <= 0 else Control.CURSOR_POINTING_HAND
+	_style_shop_btn(sell_common_btn, Color(0.32, 0.88, 0.52, 1.0), common_val <= 0, false)
+	sell_common_btn.pressed.connect(func() -> void:
+		if GameManager.sell_common_loot() > 0:
 			_rebuild_shop_contents()
 	)
-	sell_wrap.add_child(sell_all_btn)
+	sell_row.add_child(sell_common_btn)
+
+	if total_val > common_val:
+		var sell_all_btn: Button = Button.new()
+		sell_all_btn.text = "VENDER TODO INCL. RAROS (+%d ORO)" % total_val
+		sell_all_btn.custom_minimum_size = Vector2(300, 44)
+		sell_all_btn.focus_mode = Control.FOCUS_NONE
+		sell_all_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_style_shop_btn(sell_all_btn, Color(0.95, 0.62, 0.24, 1.0), false, false)
+		sell_all_btn.pressed.connect(func() -> void:
+			if GameManager.sell_all_loot() > 0:
+				_rebuild_shop_contents()
+		)
+		sell_row.add_child(sell_all_btn)
 
 
 func _make_shop_loot_card(item: Dictionary, qty: int, is_core: bool) -> PanelContainer:
+	var lid: String = str(item["id"])
 	var unit_val: int = int(item["value"])
 	var has_qty: bool = qty > 0
-	var accent: Color = (Color(0.95, 0.34, 0.44, 1.0) if is_core else Color(0.96, 0.78, 0.32, 1.0)) if has_qty else Color(0.42, 0.40, 0.46, 1.0)
+	var is_rare_forge: bool = (lid == "cursed_ingot" or lid == "abyss_shard")
+	var accent: Color = (Color(0.95, 0.34, 0.44, 1.0) if is_core else (Color(0.84, 0.44, 1.0, 1.0) if lid == "abyss_shard" else (Color(1.0, 0.56, 0.16, 1.0) if lid == "cursed_ingot" else Color(0.96, 0.78, 0.32, 1.0)))) if has_qty else Color(0.42, 0.40, 0.46, 1.0)
 
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.custom_minimum_size = Vector2(0, 160)
+	pc.custom_minimum_size = Vector2(0, 174)
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = Color(0.09, 0.08, 0.125, 0.98) if has_qty else Color(0.06, 0.055, 0.08, 0.75)
 	st.border_color = accent.darkened(0.10) if has_qty else Color(0.24, 0.22, 0.28, 0.65)
 	st.set_border_width_all(2 if has_qty else 1)
 	st.set_corner_radius_all(10)
-	st.set_content_margin_all(12)
+	st.set_content_margin_all(10)
 	pc.add_theme_stylebox_override("panel", st)
 
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
-	hb.modulate = Color.WHITE if has_qty else Color(0.68, 0.66, 0.72, 0.72)
-	pc.add_child(hb)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	vb.modulate = Color.WHITE if has_qty else Color(0.68, 0.66, 0.72, 0.72)
+	pc.add_child(vb)
 
-	var frame_c: CenterContainer = CenterContainer.new()
-	hb.add_child(frame_c)
-	frame_c.add_child(_make_framed_icon(str(item.get("icon", "")), 88, accent, 8))
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 10)
+	vb.add_child(top_hb)
+
+	top_hb.add_child(_make_framed_icon(str(item.get("icon", "")), 66, accent, 8, str(item.get("fallback_icon", ""))))
 
 	var col: VBoxContainer = VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 7)
-	hb.add_child(col)
+	col.add_theme_constant_override("separation", 5)
+	top_hb.add_child(col)
 
 	var tl: Label = Label.new()
 	tl.text = str(item["title"])
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	tl.add_theme_font_size_override("font_size", 15)
+	tl.add_theme_font_size_override("font_size", 14)
 	tl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86, 1.0))
 	col.add_child(tl)
 
 	var pills_row: HBoxContainer = HBoxContainer.new()
-	pills_row.add_theme_constant_override("separation", 6)
+	pills_row.add_theme_constant_override("separation", 5)
 	col.add_child(pills_row)
 	pills_row.add_child(_make_stat_pill("×%d" % qty, accent, 12, false))
-	pills_row.add_child(_make_stat_pill("%d ORO c/u" % unit_val, Color(0.78, 0.72, 0.56, 1.0), 11, false))
+	pills_row.add_child(_make_stat_pill("%d ORO" % unit_val, Color(0.78, 0.72, 0.56, 1.0), 11, false))
 
-	if is_core:
-		var cbtn: Button = Button.new()
-		cbtn.text = "Vender 1 (+%d Oro)" % unit_val
-		cbtn.disabled = qty <= 0
-		cbtn.custom_minimum_size = Vector2(0, 30)
-		cbtn.focus_mode = Control.FOCUS_NONE
-		cbtn.mouse_default_cursor_shape = Control.CURSOR_ARROW if qty <= 0 else Control.CURSOR_POINTING_HAND
-		_style_shop_btn(cbtn, accent, qty <= 0, false)
-		cbtn.pressed.connect(func() -> void:
-			GameManager.sell_boss_core()
+	if is_rare_forge or is_core:
+		col.add_child(_make_stat_pill("FORJA / RECETA", accent, 10, false))
+
+	var btn_row: HBoxContainer = HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 6)
+	vb.add_child(btn_row)
+
+	var sell_one: Button = Button.new()
+	sell_one.text = "Vender 1 (+%d)" % unit_val
+	sell_one.disabled = qty <= 0
+	sell_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sell_one.custom_minimum_size = Vector2(0, 30)
+	sell_one.focus_mode = Control.FOCUS_NONE
+	sell_one.mouse_default_cursor_shape = Control.CURSOR_ARROW if qty <= 0 else Control.CURSOR_POINTING_HAND
+	_style_shop_btn(sell_one, accent, qty <= 0, false)
+	sell_one.pressed.connect(func() -> void:
+		GameManager.sell_loot_item(lid, 1)
+		_rebuild_shop_contents()
+	)
+	btn_row.add_child(sell_one)
+
+	if not is_core and qty > 1:
+		var sell_stack: Button = Button.new()
+		sell_stack.text = "Todo (+%d)" % (qty * unit_val)
+		sell_stack.custom_minimum_size = Vector2(88, 30)
+		sell_stack.focus_mode = Control.FOCUS_NONE
+		sell_stack.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_style_shop_btn(sell_stack, Color(0.36, 0.88, 0.54, 1.0), false, false)
+		sell_stack.pressed.connect(func() -> void:
+			GameManager.sell_loot_item(lid, -1)
 			_rebuild_shop_contents()
 		)
-		col.add_child(cbtn)
-	elif has_qty:
-		var tot_row: HBoxContainer = HBoxContainer.new()
-		col.add_child(tot_row)
-		tot_row.add_child(_make_stat_pill("VALOR: +%d ORO" % (qty * unit_val), Color(0.36, 0.88, 0.54, 1.0), 11, false))
+		btn_row.add_child(sell_stack)
 
 	return pc
-
-
-func _get_weapon_tag(wid: String) -> String:
-	match wid:
-		"iron_sword":
-			return "CLÁSICA"
-		"ash_greatsword":
-			return "PESADA"
-		"spectral_saber":
-			return "ÁGIL"
-		"crimson_vampire":
-			return "VAMPÍRICA"
-		"runic_storm":
-			return "MÍTICA"
-	return "ARMA"
-
-
-func _get_weapon_shop_pills(wid: String) -> Array[String]:
-	match wid:
-		"iron_sword":
-			return ["EQUILIBRADA", "COMBO ×3"]
-		"ash_greatsword":
-			return ["+45% DAÑO", "+38% ALCANCE", "-18% VEL."]
-		"spectral_saber":
-			return ["+36% VEL.", "+18% CRÍTICO", "DASH -15% CD"]
-		"crimson_vampire":
-			return ["+18% DAÑO", "+ROBO VIDA", "-15% VIDA MÁX"]
-		"runic_storm":
-			return ["+30% DAÑO", "+20% ALCANCE", "RAYO GIRAR"]
-	return []
 
 
 func _style_shop_btn(btn: Button, accent: Color, disabled: bool, highlighted: bool) -> void:
@@ -1377,7 +1683,7 @@ func _style_shop_btn(btn: Button, accent: Color, disabled: bool, highlighted: bo
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_stylebox_override("pressed", h)
 	btn.add_theme_stylebox_override("disabled", d)
-	btn.add_theme_font_size_override("font_size", 13)
+	btn.add_theme_font_size_override("font_size", 12)
 	btn.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88, 1.0))
 	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.92, 1.0))
 	btn.add_theme_color_override("font_disabled_color", accent.lightened(0.22) if highlighted else Color(0.55, 0.52, 0.58, 0.90))

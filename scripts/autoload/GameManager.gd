@@ -24,6 +24,7 @@ signal economy_changed
 signal relic_replace_requested(new_upgrade: Dictionary, active_relics: Array[Dictionary])
 signal shop_requested
 signal chamber_changed(current_chamber: int, total_chambers: int)
+signal gadget_triggered(gadget_id: String)
 
 const MAX_CAMPAIGN_FLOOR: int = 50
 const BASE_MAX_HEALTH: float = 100.0
@@ -32,8 +33,12 @@ const BASE_MOVE_SPEED: float = 6.0
 const BASE_DASH_COOLDOWN: float = 1.2
 const MAX_RELIC_SLOTS: int = 6
 const MAX_FLASKS: int = 3
+const MAX_FORGE_LEVEL: int = 10
+const MAX_FIRE_BOMBS: int = 4
+const MAX_WARD_TOTEMS: int = 2
 const FLASK_HEAL_RATIO: float = 0.38
-const FLASK_COST: int = 25
+const FLASK_COST: int = 35
+const BASE_REROLL_COST: int = 45
 const CAMPAIGN_SAVE_PATH: String = "user://dreadvault_campaign.json"
 
 const BIOMES: Array[Dictionary] = [
@@ -89,8 +94,11 @@ const WEAPONS: Dictionary = {
 		"id": "iron_sword",
 		"title": "Espada del Vigía",
 		"subtitle": "Equilibrada • Combo clásico",
+		"act_req": 1,
+		"tier_tag": "CLÁSICA",
 		"price": 0,
 		"core_cost": 0,
+		"loot_cost": {},
 		"dmg_mult": 1.00,
 		"speed_mult": 1.00,
 		"range_mult": 1.00,
@@ -100,18 +108,28 @@ const WEAPONS: Dictionary = {
 		"hp_mult": 1.00,
 		"crit_heal": 0.0,
 		"kill_heal": 0.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.00,
+		"ember_blast": false,
+		"execute_mult": 1.00,
 		"storm_wave": false,
 		"trail_color": Color(1.0, 0.92, 0.66, 1.0),
 		"accent": Color(0.78, 0.78, 0.82, 1.0),
+		"stats_pills": ["EQUILIBRADA", "COMBO ×3"],
 		"model": "res://assets/models/weapons/sword_iron.glb",
+		"fallback_model": "res://assets/models/weapons/sword_iron.glb",
 		"icon": "res://assets/icons/weapons/icon_sword_iron.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_iron.png",
 	},
 	"ash_greatsword": {
 		"id": "ash_greatsword",
 		"title": "Mandoble de Ceniza",
 		"subtitle": "+45% Daño • +38% Alcance • +Empuje • -18% Vel.",
-		"price": 140,
+		"act_req": 1,
+		"tier_tag": "PESADA",
+		"price": 240,
 		"core_cost": 0,
+		"loot_cost": {"skeleton_skull": 5},
 		"dmg_mult": 1.45,
 		"speed_mult": 0.82,
 		"range_mult": 1.38,
@@ -121,40 +139,60 @@ const WEAPONS: Dictionary = {
 		"hp_mult": 1.00,
 		"crit_heal": 0.0,
 		"kill_heal": 0.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.00,
+		"ember_blast": false,
+		"execute_mult": 1.00,
 		"storm_wave": false,
 		"trail_color": Color(1.0, 0.48, 0.16, 1.0),
 		"accent": Color(0.96, 0.48, 0.18, 1.0),
+		"stats_pills": ["+45% DAÑO", "+38% ALCANCE", "-18% VEL."],
 		"model": "res://assets/models/weapons/sword_greatsword_ash.glb",
+		"fallback_model": "res://assets/models/weapons/sword_greatsword_ash.glb",
 		"icon": "res://assets/icons/weapons/icon_sword_ash.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_ash.png",
 	},
 	"spectral_saber": {
 		"id": "spectral_saber",
 		"title": "Sable Espectral",
 		"subtitle": "+36% Vel. Ataque • +18% Crítico • -15% CD Dash",
-		"price": 165,
+		"act_req": 1,
+		"tier_tag": "ÁGIL",
+		"price": 310,
 		"core_cost": 0,
-		"dmg_mult": 0.92,
+		"loot_cost": {"archer_arrowhead": 4},
+		"dmg_mult": 0.96,
 		"speed_mult": 1.36,
-		"range_mult": 0.88,
+		"range_mult": 0.90,
 		"knockback_mult": 0.82,
 		"crit_bonus": 0.18,
 		"dash_cd_mult": 0.85,
 		"hp_mult": 1.00,
 		"crit_heal": 0.0,
 		"kill_heal": 0.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.00,
+		"ember_blast": false,
+		"execute_mult": 1.00,
 		"storm_wave": false,
 		"trail_color": Color(0.28, 0.92, 1.0, 1.0),
 		"accent": Color(0.28, 0.90, 1.0, 1.0),
+		"stats_pills": ["+36% VEL.", "+18% CRÍTICO", "DASH -15% CD"],
 		"model": "res://assets/models/weapons/sword_spectral_saber.glb",
+		"fallback_model": "res://assets/models/weapons/sword_spectral_saber.glb",
 		"icon": "res://assets/icons/weapons/icon_sword_spectral.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_spectral.png",
 	},
 	"crimson_vampire": {
 		"id": "crimson_vampire",
 		"title": "Hoja Vampírica Carmesí",
-		"subtitle": "+18% Daño • +2 HP Crít / +3 HP Baja • -15% Vida Máx.",
-		"price": 220,
-		"core_cost": 0,
-		"dmg_mult": 1.18,
+		"subtitle": "+20% Daño • +2 HP Crít / +3 HP Baja • -15% Vida Máx.",
+		"act_req": 2,
+		"tier_tag": "VAMPÍRICA",
+		"price": 420,
+		"core_cost": 1,
+		"loot_cost": {"necro_tome": 4},
+		"dmg_mult": 1.20,
 		"speed_mult": 1.08,
 		"range_mult": 1.08,
 		"knockback_mult": 1.05,
@@ -163,36 +201,219 @@ const WEAPONS: Dictionary = {
 		"hp_mult": 0.85,
 		"crit_heal": 2.0,
 		"kill_heal": 3.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.00,
+		"ember_blast": false,
+		"execute_mult": 1.00,
 		"storm_wave": false,
 		"trail_color": Color(0.96, 0.14, 0.22, 1.0),
 		"accent": Color(0.92, 0.18, 0.24, 1.0),
+		"stats_pills": ["+20% DAÑO", "+ROBO VIDA", "-15% VIDA MÁX"],
 		"model": "res://assets/models/weapons/sword_crimson_vampire.glb",
+		"fallback_model": "res://assets/models/weapons/sword_crimson_vampire.glb",
 		"icon": "res://assets/icons/weapons/icon_sword_crimson.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_crimson.png",
+	},
+	"sword_plague_fang": {
+		"id": "sword_plague_fang",
+		"title": "Colmillo Pestilente",
+		"subtitle": "+24% Daño • +12% Vel. • Veneno corrosivo 3s",
+		"act_req": 2,
+		"tier_tag": "VENENO",
+		"price": 490,
+		"core_cost": 1,
+		"loot_cost": {"archer_arrowhead": 6, "necro_tome": 2},
+		"dmg_mult": 1.24,
+		"speed_mult": 1.12,
+		"range_mult": 1.06,
+		"knockback_mult": 0.96,
+		"crit_bonus": 0.10,
+		"dash_cd_mult": 0.96,
+		"hp_mult": 1.00,
+		"crit_heal": 0.0,
+		"kill_heal": 0.0,
+		"poison_dps": 8.0,
+		"brute_mult": 1.00,
+		"ember_blast": false,
+		"execute_mult": 1.00,
+		"storm_wave": false,
+		"trail_color": Color(0.28, 0.96, 0.44, 1.0),
+		"accent": Color(0.26, 0.92, 0.42, 1.0),
+		"stats_pills": ["+24% DAÑO", "+12% VEL.", "VENENO 3s"],
+		"model": "res://assets/models/weapons/sword_plague_fang.glb",
+		"fallback_model": "res://assets/models/weapons/sword_iron.glb",
+		"icon": "res://assets/icons/weapons/icon_sword_plague.png",
+		"fallback_icon": "res://assets/icons/loot/loot_necro_tome.png",
+	},
+	"sword_bone_cleaver": {
+		"id": "sword_bone_cleaver",
+		"title": "Hendedor del Osario",
+		"subtitle": "+56% Daño • +42% Alcance • +35% vs Blindados/Jefes",
+		"act_req": 3,
+		"tier_tag": "BRUTAL",
+		"price": 680,
+		"core_cost": 2,
+		"loot_cost": {"skeleton_skull": 8, "brute_plate": 4},
+		"dmg_mult": 1.56,
+		"speed_mult": 0.86,
+		"range_mult": 1.42,
+		"knockback_mult": 1.65,
+		"crit_bonus": 0.06,
+		"dash_cd_mult": 1.04,
+		"hp_mult": 1.08,
+		"crit_heal": 0.0,
+		"kill_heal": 0.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.35,
+		"ember_blast": false,
+		"execute_mult": 1.00,
+		"storm_wave": false,
+		"trail_color": Color(0.95, 0.82, 0.56, 1.0),
+		"accent": Color(0.88, 0.72, 0.42, 1.0),
+		"stats_pills": ["+56% DAÑO", "+35% BLINDADOS", "+8% VIDA MÁX"],
+		"model": "res://assets/models/weapons/sword_bone_cleaver.glb",
+		"fallback_model": "res://assets/models/weapons/sword_greatsword_ash.glb",
+		"icon": "res://assets/icons/weapons/icon_sword_cleaver.png",
+		"fallback_icon": "res://assets/icons/loot/loot_brute_plate.png",
+	},
+	"sword_ember_katana": {
+		"id": "sword_ember_katana",
+		"title": "Hoja de Brasas",
+		"subtitle": "+34% Daño • +28% Vel. • Explosión Ígnea en Giro",
+		"act_req": 3,
+		"tier_tag": "ÍGNEA",
+		"price": 840,
+		"core_cost": 2,
+		"loot_cost": {"wraith_essence": 4, "cursed_ingot": 2},
+		"dmg_mult": 1.34,
+		"speed_mult": 1.28,
+		"range_mult": 1.12,
+		"knockback_mult": 1.00,
+		"crit_bonus": 0.16,
+		"dash_cd_mult": 0.88,
+		"hp_mult": 1.00,
+		"crit_heal": 0.0,
+		"kill_heal": 0.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.00,
+		"ember_blast": true,
+		"execute_mult": 1.00,
+		"storm_wave": false,
+		"trail_color": Color(1.0, 0.40, 0.14, 1.0),
+		"accent": Color(1.0, 0.44, 0.16, 1.0),
+		"stats_pills": ["+34% DAÑO", "+28% VEL.", "EXPLOSIÓN GIRO"],
+		"model": "res://assets/models/weapons/sword_ember_katana.glb",
+		"fallback_model": "res://assets/models/weapons/sword_spectral_saber.glb",
+		"icon": "res://assets/icons/weapons/icon_sword_ember.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_ash.png",
 	},
 	"runic_storm": {
 		"id": "runic_storm",
 		"title": "Espada Rúnica de Tormenta",
-		"subtitle": "+30% Daño • +20% Alcance • Arco eléctrico en Giro",
-		"price": 300,
-		"core_cost": 1,
-		"dmg_mult": 1.30,
-		"speed_mult": 1.12,
-		"range_mult": 1.20,
-		"knockback_mult": 1.15,
-		"crit_bonus": 0.10,
-		"dash_cd_mult": 0.92,
+		"subtitle": "+42% Daño • +22% Alcance • Arco eléctrico en Giro",
+		"act_req": 4,
+		"tier_tag": "ARCANA",
+		"price": 1080,
+		"core_cost": 3,
+		"loot_cost": {"wraith_essence": 6, "necro_tome": 6},
+		"dmg_mult": 1.42,
+		"speed_mult": 1.14,
+		"range_mult": 1.22,
+		"knockback_mult": 1.18,
+		"crit_bonus": 0.12,
+		"dash_cd_mult": 0.90,
 		"hp_mult": 1.00,
 		"crit_heal": 0.0,
 		"kill_heal": 0.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.00,
+		"ember_blast": false,
+		"execute_mult": 1.00,
 		"storm_wave": true,
 		"trail_color": Color(0.72, 0.34, 1.0, 1.0),
 		"accent": Color(0.72, 0.38, 1.0, 1.0),
+		"stats_pills": ["+42% DAÑO", "+22% ALCANCE", "RAYO GIRAR"],
 		"model": "res://assets/models/weapons/sword_runic_storm.glb",
+		"fallback_model": "res://assets/models/weapons/sword_runic_storm.glb",
 		"icon": "res://assets/icons/weapons/icon_sword_storm.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_storm.png",
+	},
+	"sword_abyssal_edge": {
+		"id": "sword_abyssal_edge",
+		"title": "Filo del Abismo",
+		"subtitle": "+52% Daño • +22% Crítico • +35% Ejecución <45% HP",
+		"act_req": 4,
+		"tier_tag": "ABISAL",
+		"price": 1360,
+		"core_cost": 3,
+		"loot_cost": {"cursed_ingot": 4, "wraith_essence": 6},
+		"dmg_mult": 1.52,
+		"speed_mult": 1.12,
+		"range_mult": 1.24,
+		"knockback_mult": 1.20,
+		"crit_bonus": 0.22,
+		"dash_cd_mult": 0.86,
+		"hp_mult": 0.95,
+		"crit_heal": 0.0,
+		"kill_heal": 0.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.00,
+		"ember_blast": false,
+		"execute_mult": 1.35,
+		"storm_wave": false,
+		"trail_color": Color(0.78, 0.16, 0.96, 1.0),
+		"accent": Color(0.84, 0.24, 1.0, 1.0),
+		"stats_pills": ["+52% DAÑO", "+22% CRÍTICO", "EJECUCIÓN +35%"],
+		"model": "res://assets/models/weapons/sword_abyssal_edge.glb",
+		"fallback_model": "res://assets/models/weapons/sword_crimson_vampire.glb",
+		"icon": "res://assets/icons/weapons/icon_sword_abyss.png",
+		"fallback_icon": "res://assets/icons/relics/abyss_pact.png",
+	},
+	"sword_sovereign": {
+		"id": "sword_sovereign",
+		"title": "Mandoble del Soberano",
+		"subtitle": "+75% Daño • +28% Alcance • Rayo + Robo Crít • Arma Definitiva",
+		"act_req": 5,
+		"tier_tag": "SOBERANA",
+		"price": 2000,
+		"core_cost": 4,
+		"loot_cost": {"abyss_shard": 5, "cursed_ingot": 3},
+		"dmg_mult": 1.75,
+		"speed_mult": 1.18,
+		"range_mult": 1.30,
+		"knockback_mult": 1.35,
+		"crit_bonus": 0.20,
+		"dash_cd_mult": 0.82,
+		"hp_mult": 1.10,
+		"crit_heal": 2.0,
+		"kill_heal": 3.0,
+		"poison_dps": 0.0,
+		"brute_mult": 1.20,
+		"ember_blast": false,
+		"execute_mult": 1.20,
+		"storm_wave": true,
+		"trail_color": Color(1.0, 0.78, 0.24, 1.0),
+		"accent": Color(1.0, 0.78, 0.26, 1.0),
+		"stats_pills": ["+75% DAÑO", "+20% CRÍTICO", "RAYO + ROBO VIDA"],
+		"model": "res://assets/models/weapons/sword_sovereign.glb",
+		"fallback_model": "res://assets/models/weapons/sword_runic_storm.glb",
+		"icon": "res://assets/icons/weapons/icon_sword_sovereign.png",
+		"fallback_icon": "res://assets/icons/relics/sovereign_wrath.png",
 	},
 }
 
-const WEAPON_ORDER: Array[String] = ["iron_sword", "ash_greatsword", "spectral_saber", "crimson_vampire", "runic_storm"]
+const WEAPON_ORDER: Array[String] = [
+	"iron_sword",
+	"ash_greatsword",
+	"spectral_saber",
+	"crimson_vampire",
+	"sword_plague_fang",
+	"sword_bone_cleaver",
+	"sword_ember_katana",
+	"runic_storm",
+	"sword_abyssal_edge",
+	"sword_sovereign",
+]
 
 const LOOT_CATALOG: Dictionary = {
 	"skeleton_skull": {
@@ -200,38 +421,166 @@ const LOOT_CATALOG: Dictionary = {
 		"title": "Cráneo Fracturado",
 		"value": 12,
 		"icon": "res://assets/icons/loot/loot_skeleton_skull.png",
+		"fallback_icon": "res://assets/icons/loot/loot_skeleton_skull.png",
 	},
 	"archer_arrowhead": {
 		"id": "archer_arrowhead",
 		"title": "Punta Rúnica",
 		"value": 18,
 		"icon": "res://assets/icons/loot/loot_archer_arrowhead.png",
+		"fallback_icon": "res://assets/icons/loot/loot_archer_arrowhead.png",
 	},
 	"necro_tome": {
 		"id": "necro_tome",
 		"title": "Grimorio Rasgado",
 		"value": 28,
 		"icon": "res://assets/icons/loot/loot_necro_tome.png",
+		"fallback_icon": "res://assets/icons/loot/loot_necro_tome.png",
 	},
 	"brute_plate": {
 		"id": "brute_plate",
 		"title": "Placa de Acero Oscuro",
 		"value": 35,
 		"icon": "res://assets/icons/loot/loot_brute_plate.png",
+		"fallback_icon": "res://assets/icons/loot/loot_brute_plate.png",
 	},
 	"wraith_essence": {
 		"id": "wraith_essence",
 		"title": "Esencia Espectral",
 		"value": 42,
 		"icon": "res://assets/icons/loot/loot_wraith_essence.png",
+		"fallback_icon": "res://assets/icons/loot/loot_wraith_essence.png",
+	},
+	"cursed_ingot": {
+		"id": "cursed_ingot",
+		"title": "Lingote Maldito",
+		"value": 85,
+		"icon": "res://assets/icons/loot/loot_cursed_ingot.png",
+		"fallback_icon": "res://assets/icons/loot/loot_brute_plate.png",
+	},
+	"abyss_shard": {
+		"id": "abyss_shard",
+		"title": "Fragmento del Abismo",
+		"value": 120,
+		"icon": "res://assets/icons/loot/loot_abyss_shard.png",
+		"fallback_icon": "res://assets/icons/loot/loot_wraith_essence.png",
 	},
 	"boss_heart": {
 		"id": "boss_heart",
 		"title": "Núcleo del Guardián",
 		"value": 150,
 		"icon": "res://assets/icons/loot/loot_boss_heart.png",
+		"fallback_icon": "res://assets/icons/loot/loot_boss_heart.png",
 	},
 }
+
+const LOOT_ORDER: Array[String] = [
+	"skeleton_skull",
+	"archer_arrowhead",
+	"necro_tome",
+	"brute_plate",
+	"wraith_essence",
+	"cursed_ingot",
+	"abyss_shard",
+	"boss_heart",
+]
+
+const GADGET_CATALOG: Dictionary = {
+	"fire_flask": {
+		"id": "fire_flask",
+		"title": "Bomba de Brea Ardiente",
+		"tag": "ARROJADIZA [F]",
+		"base_price": 95,
+		"act_step": 18,
+		"pills": ["EXPLOSIÓN ÁREA", "+QUEMADURA 3s"],
+		"accent": Color(1.0, 0.44, 0.16, 1.0),
+		"icon": "res://assets/icons/gadgets/gadget_fire_flask.png",
+		"fallback_icon": "res://assets/icons/shop/icon_blood_flask.png",
+		"kind": "bomb",
+	},
+	"frost_charm": {
+		"id": "frost_charm",
+		"title": "Talismán de Escarcha",
+		"tag": "3 PISOS",
+		"base_price": 150,
+		"act_step": 25,
+		"pills": ["DASH CONGELA", "-45% VEL. ENEMIGOS"],
+		"accent": Color(0.36, 0.88, 1.0, 1.0),
+		"icon": "res://assets/icons/gadgets/gadget_frost_charm.png",
+		"fallback_icon": "res://assets/icons/relics/ash_wake.png",
+		"kind": "frost",
+	},
+	"whetstone_oil": {
+		"id": "whetstone_oil",
+		"title": "Aceite Rúnico de Combate",
+		"tag": "2 PISOS",
+		"base_price": 130,
+		"act_step": 22,
+		"pills": ["+25% DAÑO MELEE", "FILO DORADO"],
+		"accent": Color(1.0, 0.78, 0.24, 1.0),
+		"icon": "res://assets/icons/gadgets/gadget_whetstone_oil.png",
+		"fallback_icon": "res://assets/icons/shop/icon_whetstone_forge.png",
+		"kind": "oil",
+	},
+	"ward_totem": {
+		"id": "ward_totem",
+		"title": "Tótem Escudo Portátil",
+		"tag": "BARRERA EXTRA",
+		"base_price": 175,
+		"act_step": 30,
+		"pills": ["ABSORBE 1 GOLPE", "MÁX. 2 CARGAS"],
+		"accent": Color(0.32, 0.68, 1.0, 1.0),
+		"icon": "res://assets/icons/gadgets/gadget_ward_totem.png",
+		"fallback_icon": "res://assets/icons/relics/runic_shield.png",
+		"kind": "ward",
+	},
+	"merchant_seal": {
+		"id": "merchant_seal",
+		"title": "Sello de Contrabandista",
+		"tag": "RE-ROLL ÉPICO",
+		"base_price": 110,
+		"act_step": 20,
+		"pills": ["GARANTIZA ÉPICA+", "-15% DESCUENTO"],
+		"accent": Color(0.92, 0.30, 0.42, 1.0),
+		"icon": "res://assets/icons/gadgets/gadget_merchant_seal.png",
+		"fallback_icon": "res://assets/icons/curses/curse_greed_idol.png",
+		"kind": "seal",
+	},
+	"soul_lantern": {
+		"id": "soul_lantern",
+		"title": "Linterna Devora-Almas",
+		"tag": "3 PISOS",
+		"base_price": 160,
+		"act_step": 25,
+		"pills": ["+50% ORO Y BOTÍN", "IMÁN x2 ALCANCE"],
+		"accent": Color(0.68, 0.38, 1.0, 1.0),
+		"icon": "res://assets/icons/gadgets/gadget_soul_lantern.png",
+		"fallback_icon": "res://assets/icons/loot/loot_wraith_essence.png",
+		"kind": "lantern",
+	},
+}
+
+const GADGET_ORDER: Array[String] = [
+	"fire_flask",
+	"whetstone_oil",
+	"ward_totem",
+	"frost_charm",
+	"merchant_seal",
+	"soul_lantern",
+]
+
+const FORGE_COSTS: Array[Dictionary] = [
+	{"gold": 75, "cores": 0, "loot": {}},                                                # +1
+	{"gold": 135, "cores": 0, "loot": {}},                                               # +2
+	{"gold": 210, "cores": 1, "loot": {}},                                               # +3
+	{"gold": 310, "cores": 1, "loot": {"cursed_ingot": 1}},                              # +4
+	{"gold": 430, "cores": 1, "loot": {"cursed_ingot": 2}},                              # +5
+	{"gold": 580, "cores": 2, "loot": {"cursed_ingot": 2}},                              # +6
+	{"gold": 760, "cores": 2, "loot": {"cursed_ingot": 3}},                              # +7
+	{"gold": 980, "cores": 3, "loot": {"abyss_shard": 2}},                               # +8
+	{"gold": 1240, "cores": 3, "loot": {"abyss_shard": 3}},                              # +9
+	{"gold": 1600, "cores": 4, "loot": {"abyss_shard": 4, "cursed_ingot": 2}},           # +10
+]
 
 const UPGRADE_POOL: Array[Dictionary] = [
 	# --- COMUNES ---
@@ -463,6 +812,15 @@ var shrine_damage_bonus: float = 0.0
 var gold: int = 0
 var boss_cores: int = 0
 var flask_charges: int = 2
+var fire_bombs: int = 0
+var ward_totems: int = 0
+var frost_floors_left: int = 0
+var oil_floors_left: int = 0
+var lantern_floors_left: int = 0
+var smuggler_seals: int = 0
+var shop_rerolls_used: int = 0
+var guaranteed_epic_reroll: bool = false
+var shop_relic_discount: float = 0.0
 var loot_bag: Dictionary = {}
 var active_relics: Array[Dictionary] = []
 var equipped_weapon_id: String = "iron_sword"
@@ -508,14 +866,23 @@ func reset_run(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
 	if not keep_campaign_gear:
 		gold = 0
 		boss_cores = 0
+		loot_bag.clear()
 		equipped_weapon_id = "iron_sword"
 		owned_weapons = {"iron_sword": true}
 		weapon_levels = {"iron_sword": 0}
 
-	loot_bag.clear()
 	active_relics.clear()
 	shrine_damage_bonus = 0.0
 	flask_charges = 2
+	fire_bombs = 0
+	ward_totems = 0
+	frost_floors_left = 0
+	oil_floors_left = 0
+	lantern_floors_left = 0
+	smuggler_seals = 0
+	shop_rerolls_used = 0
+	guaranteed_epic_reroll = false
+	shop_relic_discount = 0.0
 	_pending_replace_upgrade = {}
 	is_in_shop = false
 	_set_ambient_ducked(false)
@@ -686,6 +1053,14 @@ func damage_player(amount: float) -> bool:
 		stats_changed.emit()
 		banner_requested.emit("ESCUDO RÚNICO", "¡Golpe absorbido!")
 		return false
+	if ward_totems > 0:
+		ward_totems -= 1
+		play_sfx("shield_break", 0.05)
+		request_screen_flash(Color(0.32, 0.68, 1.0, 1.0), 0.38)
+		stats_changed.emit()
+		economy_changed.emit()
+		banner_requested.emit("TÓTEM ESCUDO", "¡Barrera portátil absorbió el impacto!")
+		return false
 
 	var mitigated: float = maxf(1.0, amount * enemy_damage_mult * (1.0 - minf(damage_reduction, 0.50)))
 	current_health = maxf(current_health - mitigated, 0.0)
@@ -786,13 +1161,44 @@ func get_weapon_level(weapon_id: String = "") -> int:
 func get_weapon_forge_cost(weapon_id: String = "") -> Dictionary:
 	var id: String = equipped_weapon_id if weapon_id.is_empty() else weapon_id
 	var lvl: int = get_weapon_level(id)
-	if lvl >= 5:
-		return {"maxed": true, "gold": 0, "cores": 0}
+	if lvl >= MAX_FORGE_LEVEL or lvl >= FORGE_COSTS.size():
+		return {"maxed": true, "gold": 0, "cores": 0, "loot": {}}
+	var row: Dictionary = FORGE_COSTS[lvl]
 	return {
 		"maxed": false,
-		"gold": 55 + lvl * 45,
-		"cores": 1 if lvl >= 2 else 0,
+		"gold": int(row["gold"]),
+		"cores": int(row["cores"]),
+		"loot": (row["loot"] as Dictionary).duplicate(),
 	}
+
+
+func is_weapon_act_unlocked(weapon_id: String) -> bool:
+	if bool(owned_weapons.get(weapon_id, false)):
+		return true
+	var w: Dictionary = WEAPONS.get(weapon_id, {}) as Dictionary
+	var req_act: int = int(w.get("act_req", 1))
+	var cur_act: int = clampi((current_room_depth - 1) / 10 + 1, 1, 5)
+	return highest_unlocked_act >= req_act or cur_act >= req_act
+
+
+func can_afford_loot(loot_reqs: Dictionary) -> bool:
+	for lid_var: Variant in loot_reqs.keys():
+		var lid: String = str(lid_var)
+		var need: int = int(loot_reqs[lid_var])
+		if int(loot_bag.get(lid, 0)) < need:
+			return false
+	return true
+
+
+func _consume_loot(loot_reqs: Dictionary) -> void:
+	for lid_var: Variant in loot_reqs.keys():
+		var lid: String = str(lid_var)
+		var need: int = int(loot_reqs[lid_var])
+		var left: int = int(loot_bag.get(lid, 0)) - need
+		if left > 0:
+			loot_bag[lid] = left
+		else:
+			loot_bag.erase(lid)
 
 
 func recalculate_stats() -> void:
@@ -801,7 +1207,7 @@ func recalculate_stats() -> void:
 	var forge_lvl: int = get_weapon_level(equipped_weapon_id)
 	var forge_mult: float = 1.0 + float(forge_lvl) * 0.12
 
-	var bonus_dmg: float = shrine_damage_bonus
+	var bonus_dmg: float = shrine_damage_bonus + (0.25 if oil_floors_left > 0 else 0.0)
 	var bonus_hp: float = 0.0
 	var bonus_speed: float = 0.0
 	var bonus_atk_spd: float = 0.0
@@ -814,7 +1220,7 @@ func recalculate_stats() -> void:
 	var b_bonus: float = 0.0
 	var shield_flag: bool = false
 	var e_dmg_mult: float = 1.0
-	var g_mult: float = 1.0
+	var g_mult: float = 1.50 if lantern_floors_left > 0 else 1.0
 	var hp_mult: float = float(w.get("hp_mult", 1.0))
 
 	for r: Dictionary in active_relics:
@@ -938,6 +1344,52 @@ func get_loot_total_count() -> int:
 	return n
 
 
+func get_common_loot_value() -> int:
+	var total: int = 0
+	for id_var: Variant in loot_bag.keys():
+		var lid: String = str(id_var)
+		if lid == "cursed_ingot" or lid == "abyss_shard":
+			continue
+		var qty: int = int(loot_bag[lid])
+		var item: Dictionary = LOOT_CATALOG.get(lid, {}) as Dictionary
+		total += int(item.get("value", 10)) * qty
+	return int(roundf(float(total) * gold_loot_mult))
+
+
+func sell_common_loot() -> int:
+	var earned: int = get_common_loot_value()
+	if earned <= 0:
+		return 0
+	gold += earned
+	for lid: String in ["skeleton_skull", "archer_arrowhead", "necro_tome", "brute_plate", "wraith_essence"]:
+		loot_bag.erase(lid)
+	play_sfx("shop_buy", 0.05)
+	save_campaign_progress()
+	economy_changed.emit()
+	return earned
+
+
+func sell_loot_item(loot_id: String, count: int = 1) -> int:
+	if loot_id == "boss_heart":
+		return sell_boss_core()
+	var have: int = int(loot_bag.get(loot_id, 0))
+	if have <= 0 or not LOOT_CATALOG.has(loot_id):
+		return 0
+	var qty_to_sell: int = have if count < 0 else mini(have, count)
+	var item: Dictionary = LOOT_CATALOG[loot_id] as Dictionary
+	var earned: int = int(roundf(float(int(item.get("value", 10)) * qty_to_sell) * gold_loot_mult))
+	var left: int = have - qty_to_sell
+	if left > 0:
+		loot_bag[loot_id] = left
+	else:
+		loot_bag.erase(loot_id)
+	gold += earned
+	play_sfx("shop_buy", 0.05)
+	save_campaign_progress()
+	economy_changed.emit()
+	return earned
+
+
 func sell_all_loot() -> int:
 	var earned: int = get_loot_total_value()
 	if earned <= 0:
@@ -983,13 +1435,17 @@ func buy_or_equip_weapon(weapon_id: String) -> bool:
 		save_campaign_progress()
 		economy_changed.emit()
 		return true
+	if not is_weapon_act_unlocked(weapon_id):
+		return false
 	var w: Dictionary = WEAPONS[weapon_id] as Dictionary
 	var price: int = int(w["price"])
 	var c_cost: int = int(w.get("core_cost", 0))
-	if gold < price or boss_cores < c_cost:
+	var l_cost: Dictionary = w.get("loot_cost", {}) as Dictionary
+	if gold < price or boss_cores < c_cost or not can_afford_loot(l_cost):
 		return false
 	gold -= price
 	boss_cores -= c_cost
+	_consume_loot(l_cost)
 	owned_weapons[weapon_id] = true
 	weapon_levels[weapon_id] = 0
 	equipped_weapon_id = weapon_id
@@ -1006,14 +1462,100 @@ func upgrade_equipped_weapon() -> bool:
 		return false
 	var g_cost: int = int(cost["gold"])
 	var c_cost: int = int(cost["cores"])
-	if gold < g_cost or boss_cores < c_cost:
+	var l_cost: Dictionary = cost.get("loot", {}) as Dictionary
+	if gold < g_cost or boss_cores < c_cost or not can_afford_loot(l_cost):
 		return false
 	gold -= g_cost
 	boss_cores -= c_cost
+	_consume_loot(l_cost)
 	weapon_levels[equipped_weapon_id] = get_weapon_level(equipped_weapon_id) + 1
 	play_sfx("forge_anvil", 0.05)
 	recalculate_stats()
 	save_campaign_progress()
+	economy_changed.emit()
+	return true
+
+
+func get_gadget_price(gadget_id: String) -> int:
+	var g: Dictionary = GADGET_CATALOG.get(gadget_id, {}) as Dictionary
+	var cur_act: int = clampi((current_room_depth - 1) / 10 + 1, 1, 5)
+	return int(g.get("base_price", 100)) + (cur_act - 1) * int(g.get("act_step", 20))
+
+
+func roll_shop_gadgets(count: int = 4) -> Array[String]:
+	var pool: Array[String] = GADGET_ORDER.duplicate()
+	pool.shuffle()
+	var res: Array[String] = []
+	for i: int in range(mini(count, pool.size())):
+		res.append(pool[i])
+	return res
+
+
+func is_gadget_at_cap(gadget_id: String) -> bool:
+	match gadget_id:
+		"fire_flask": return fire_bombs >= MAX_FIRE_BOMBS
+		"ward_totem": return ward_totems >= MAX_WARD_TOTEMS
+		"frost_charm": return frost_floors_left >= 3
+		"whetstone_oil": return oil_floors_left >= 2
+		"soul_lantern": return lantern_floors_left >= 3
+		"merchant_seal": return smuggler_seals >= 2
+	return false
+
+
+func buy_gadget(gadget_id: String) -> bool:
+	if not GADGET_CATALOG.has(gadget_id) or is_gadget_at_cap(gadget_id):
+		return false
+	var price: int = get_gadget_price(gadget_id)
+	if gold < price:
+		return false
+	gold -= price
+	match gadget_id:
+		"fire_flask": fire_bombs = mini(fire_bombs + 1, MAX_FIRE_BOMBS)
+		"ward_totem": ward_totems = mini(ward_totems + 1, MAX_WARD_TOTEMS)
+		"frost_charm": frost_floors_left = 3
+		"whetstone_oil": oil_floors_left = 2
+		"soul_lantern": lantern_floors_left = 3
+		"merchant_seal": smuggler_seals = mini(smuggler_seals + 1, 2)
+	play_sfx("shop_buy", 0.05)
+	recalculate_stats()
+	save_campaign_progress()
+	economy_changed.emit()
+	return true
+
+
+func use_fire_bomb() -> bool:
+	if is_game_over or is_choosing_upgrade or is_choosing_shrine or is_in_shop or fire_bombs <= 0:
+		return false
+	fire_bombs -= 1
+	economy_changed.emit()
+	gadget_triggered.emit("fire_flask")
+	return true
+
+
+func get_shop_reroll_cost() -> int:
+	return BASE_REROLL_COST * int(pow(2.0, float(mini(shop_rerolls_used, 4))))
+
+
+func spend_reroll_gold() -> bool:
+	var cost: int = get_shop_reroll_cost()
+	if gold < cost:
+		return false
+	gold -= cost
+	shop_rerolls_used += 1
+	shop_relic_discount = 0.0
+	play_sfx("coin_pickup", 0.06)
+	save_campaign_progress()
+	economy_changed.emit()
+	return true
+
+
+func use_smuggler_seal_reroll() -> bool:
+	if smuggler_seals <= 0:
+		return false
+	smuggler_seals -= 1
+	guaranteed_epic_reroll = true
+	shop_relic_discount = 0.15
+	play_sfx("upgrade_pick", 0.06)
 	economy_changed.emit()
 	return true
 
@@ -1035,8 +1577,9 @@ func close_shop() -> void:
 	save_campaign_progress()
 
 
-func roll_shop_relics() -> Array[Dictionary]:
+func roll_shop_relics(force_high_rarity: bool = false) -> Array[Dictionary]:
 	var curses: Array[Dictionary] = []
+	var high_pool: Array[Dictionary] = []
 	var normal_pool: Array[Dictionary] = []
 	for u: Dictionary in UPGRADE_POOL:
 		var uid: String = u["id"] as String
@@ -1047,30 +1590,49 @@ func roll_shop_relics() -> Array[Dictionary]:
 				break
 		if owned_already:
 			continue
-		if str(u["rarity"]) == "MALDITA":
+		var rar: String = str(u["rarity"])
+		if rar == "MALDITA":
 			curses.append(u)
 		else:
 			normal_pool.append(u)
+			if rar == "ÉPICA" or rar == "LEGENDARIA":
+				high_pool.append(u)
+	high_pool.shuffle()
 	normal_pool.shuffle()
 	curses.shuffle()
 	var res: Array[Dictionary] = []
-	for i: int in range(mini(2, normal_pool.size())):
-		res.append(normal_pool[i])
+	if force_high_rarity and not high_pool.is_empty():
+		var top: Dictionary = high_pool[0]
+		res.append(top)
+		for candidate: Dictionary in normal_pool:
+			if str(candidate["id"]) != str(top["id"]) and res.size() < 2:
+				res.append(candidate)
+	else:
+		for i: int in range(mini(2, normal_pool.size())):
+			res.append(normal_pool[i])
 	if not curses.is_empty():
 		res.append(curses[0])
 	elif normal_pool.size() >= 3:
-		res.append(normal_pool[2])
+		for candidate: Dictionary in normal_pool:
+			if not (candidate in res):
+				res.append(candidate)
+				break
 	return res
 
 
 func get_relic_shop_price(rarity: String) -> int:
+	var base_p: int = 85
 	match rarity:
-		"COMÚN": return 65
-		"RARA": return 95
-		"ÉPICA": return 135
-		"LEGENDARIA": return 190
-		"MALDITA": return 80
-		_: return 85
+		"COMÚN": base_p = 75
+		"RARA": base_p = 115
+		"ÉPICA": base_p = 165
+		"LEGENDARIA": base_p = 240
+		"MALDITA": base_p = 95
+	var cur_act: int = clampi((current_room_depth - 1) / 10 + 1, 1, 5)
+	var scaled: float = float(base_p) * (1.0 + float(cur_act - 1) * 0.16)
+	if shop_relic_discount > 0.0:
+		scaled *= (1.0 - shop_relic_discount)
+	return int(roundf(scaled))
 
 
 func buy_shop_relic(upgrade_id: String, price: int) -> bool:
@@ -1093,6 +1655,7 @@ func save_campaign_progress() -> void:
 		"equipped_weapon_id": equipped_weapon_id,
 		"gold": gold,
 		"boss_cores": boss_cores,
+		"loot_bag": loot_bag,
 	}
 	var f: FileAccess = FileAccess.open(CAMPAIGN_SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -1117,6 +1680,14 @@ func load_campaign_progress() -> void:
 		owned_weapons["iron_sword"] = true
 	if d.get("weapon_levels") is Dictionary:
 		weapon_levels = (d["weapon_levels"] as Dictionary).duplicate()
+	if d.get("loot_bag") is Dictionary:
+		loot_bag.clear()
+		var saved_bag: Dictionary = d["loot_bag"] as Dictionary
+		for k_var: Variant in saved_bag.keys():
+			var lid: String = str(k_var)
+			var qty: int = int(saved_bag[k_var])
+			if LOOT_CATALOG.has(lid) and qty > 0:
+				loot_bag[lid] = qty
 	var eq: String = str(d.get("equipped_weapon_id", "iron_sword"))
 	equipped_weapon_id = eq if bool(owned_weapons.get(eq, false)) else "iron_sword"
 	gold = maxi(int(d.get("gold", 0)), 0)
@@ -1239,6 +1810,24 @@ func cancel_shrine() -> void:
 func request_next_room() -> void:
 	if is_game_over or is_choosing_upgrade or is_choosing_shrine:
 		return
+	if not is_merchant_floor(current_room_depth):
+		var ticked: bool = false
+		if frost_floors_left > 0:
+			frost_floors_left -= 1
+			ticked = true
+		if oil_floors_left > 0:
+			oil_floors_left -= 1
+			ticked = true
+		if lantern_floors_left > 0:
+			lantern_floors_left -= 1
+			ticked = true
+		if ticked:
+			recalculate_stats()
+			economy_changed.emit()
+	else:
+		shop_rerolls_used = 0
+		guaranteed_epic_reroll = false
+		shop_relic_discount = 0.0
 	current_room_depth += 1
 	room_changed.emit(current_room_depth)
 	next_room_requested.emit()
@@ -1251,7 +1840,14 @@ func trigger_game_over() -> void:
 	is_choosing_upgrade = false
 	is_choosing_shrine = false
 	is_in_shop = false
-	loot_bag.clear()
+	# Keep 50% of unspent trophies on death so recipes still feel tense yet achievable
+	var kept_bag: Dictionary = {}
+	for lid_var: Variant in loot_bag.keys():
+		var lid: String = str(lid_var)
+		var kept: int = int(loot_bag[lid]) / 2
+		if kept > 0:
+			kept_bag[lid] = kept
+	loot_bag = kept_bag
 	gold = int(gold * 0.7)
 	save_campaign_progress()
 	Engine.time_scale = 1.0
@@ -1442,13 +2038,13 @@ func play_sfx_pitched(sfx_name: String, base_pitch: float, pitch_variance: float
 func play_weapon_swing(weapon_id: String, combo_step: int) -> void:
 	var step: int = clampi(combo_step, 0, 2)
 	match weapon_id:
-		"ash_greatsword":
+		"ash_greatsword", "sword_bone_cleaver":
 			play_sfx_pitched("swing_greatsword", 1.04 - float(step) * 0.06, 0.05)
-		"spectral_saber":
+		"spectral_saber", "sword_ember_katana":
 			play_sfx_pitched("swing_spectral", 0.96 + float(step) * 0.09, 0.05)
-		"crimson_vampire":
+		"crimson_vampire", "sword_plague_fang":
 			play_sfx_pitched("swing_crimson", 0.96 + float(step) * 0.06, 0.06)
-		"runic_storm":
+		"runic_storm", "sword_abyssal_edge", "sword_sovereign":
 			play_sfx_pitched("swing_storm", 0.96 + float(step) * 0.07, 0.06)
 		_:
 			var k: String = "sword_swing_%d" % (step + 1)
@@ -1769,6 +2365,8 @@ func _ensure_input_map() -> void:
 	_ensure_key_action("dash", [KEY_SPACE, KEY_SHIFT])
 	_ensure_key_action("interact", [KEY_E])
 	_ensure_key_action("use_flask", [KEY_Q])
+	_ensure_key_action("use_gadget", [KEY_F])
+	_ensure_mouse_action("use_gadget", MOUSE_BUTTON_RIGHT)
 
 
 func _ensure_key_action(action_name: String, keys: Array[Key]) -> void:
