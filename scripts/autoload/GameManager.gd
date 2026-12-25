@@ -25,11 +25,15 @@ signal relic_replace_requested(new_upgrade: Dictionary, active_relics: Array[Dic
 signal shop_requested
 signal chamber_changed(current_chamber: int, total_chambers: int)
 signal gadget_triggered(gadget_id: String)
+signal camera_view_changed(view_index: int, view_name: String, yaw_step: int, zoom_factor: float)
+signal camera_cycle_requested
+signal camera_rotate_requested(step_delta: int)
+signal camera_zoom_requested(delta: float)
 
 const MAX_CAMPAIGN_FLOOR: int = 50
 const BASE_MAX_HEALTH: float = 100.0
 const BASE_ATTACK_DAMAGE: float = 20.0
-const BASE_MOVE_SPEED: float = 6.0
+const BASE_MOVE_SPEED: float = 5.2
 const BASE_DASH_COOLDOWN: float = 1.2
 const MAX_RELIC_SLOTS: int = 6
 const MAX_FLASKS: int = 3
@@ -40,6 +44,7 @@ const FLASK_HEAL_RATIO: float = 0.38
 const FLASK_COST: int = 35
 const BASE_REROLL_COST: int = 45
 const CAMPAIGN_SAVE_PATH: String = "user://dreadvault_campaign.json"
+const CAMERA_VIEW_NAMES: Array[String] = ["Isométrica", "Cenital", "Cercana"]
 
 const BIOMES: Array[Dictionary] = [
 	{
@@ -840,6 +845,9 @@ var is_victory_shown: bool = false
 var endless_mode: bool = false
 var is_choosing_upgrade: bool = false
 var is_choosing_shrine: bool = false
+var camera_view_index: int = 0
+var camera_yaw_step: int = 0
+var camera_zoom_factor: float = 1.0
 
 var _sfx_library: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
@@ -1268,7 +1276,7 @@ func recalculate_stats() -> void:
 		current_health = minf(max_health, current_health + (max_health - prev_max) * 0.5)
 
 	attack_damage = roundf(BASE_ATTACK_DAMAGE * float(w.get("dmg_mult", 1.0)) * forge_mult * (1.0 + bonus_dmg) * 10.0) / 10.0
-	move_speed = clampf(BASE_MOVE_SPEED * (1.0 + bonus_speed), 3.8, 10.2)
+	move_speed = clampf(BASE_MOVE_SPEED * (1.0 + bonus_speed), 3.6, 9.2)
 	dash_cooldown = clampf(BASE_DASH_COOLDOWN * dash_cd_mult, 0.38, 1.5)
 	attack_speed_mult = clampf(float(w.get("speed_mult", 1.0)) + bonus_atk_spd, 0.65, 2.15)
 	attack_range_mult = clampf(float(w.get("range_mult", 1.0)) + bonus_range, 0.75, 2.0)
@@ -1656,6 +1664,9 @@ func save_campaign_progress() -> void:
 		"gold": gold,
 		"boss_cores": boss_cores,
 		"loot_bag": loot_bag,
+		"camera_view_index": camera_view_index,
+		"camera_yaw_step": camera_yaw_step,
+		"camera_zoom_factor": camera_zoom_factor,
 	}
 	var f: FileAccess = FileAccess.open(CAMPAIGN_SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -1692,6 +1703,14 @@ func load_campaign_progress() -> void:
 	equipped_weapon_id = eq if bool(owned_weapons.get(eq, false)) else "iron_sword"
 	gold = maxi(int(d.get("gold", 0)), 0)
 	boss_cores = maxi(int(d.get("boss_cores", 0)), 0)
+	camera_view_index = clampi(int(d.get("camera_view_index", 0)), 0, CAMERA_VIEW_NAMES.size() - 1)
+	camera_yaw_step = int(d.get("camera_yaw_step", 0))
+	camera_zoom_factor = clampf(float(d.get("camera_zoom_factor", 1.0)), 0.72, 1.35)
+
+
+func get_camera_view_name(idx: int = -1) -> String:
+	var use_idx: int = camera_view_index if idx < 0 else idx
+	return CAMERA_VIEW_NAMES[clampi(use_idx, 0, CAMERA_VIEW_NAMES.size() - 1)]
 
 
 func apply_upgrade(upgrade_id: String, close_modal: bool = true) -> void:
@@ -2367,6 +2386,11 @@ func _ensure_input_map() -> void:
 	_ensure_key_action("use_flask", [KEY_Q])
 	_ensure_key_action("use_gadget", [KEY_F])
 	_ensure_mouse_action("use_gadget", MOUSE_BUTTON_RIGHT)
+	_ensure_key_action("camera_view_next", [KEY_V])
+	_ensure_key_action("camera_rotate_left", [KEY_Z])
+	_ensure_key_action("camera_rotate_right", [KEY_X])
+	_ensure_mouse_action("camera_zoom_in", MOUSE_BUTTON_WHEEL_UP)
+	_ensure_mouse_action("camera_zoom_out", MOUSE_BUTTON_WHEEL_DOWN)
 
 
 func _ensure_key_action(action_name: String, keys: Array[Key]) -> void:

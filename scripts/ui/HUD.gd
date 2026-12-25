@@ -66,6 +66,9 @@ var _shop_gadgets: Array[Dictionary] = []
 var _shop_stock_floor: int = -1
 var _shop_tab: int = 0
 var _act_retry_box: HBoxContainer = null
+var _camera_pill_panel: PanelContainer = null
+var _camera_view_btn: Button = null
+var _camera_badge_tween: Tween = null
 
 
 func _ready() -> void:
@@ -100,8 +103,10 @@ func _ready() -> void:
 	GameManager.boss_hp_changed.connect(_on_boss_hp_changed)
 	GameManager.boss_defeated.connect(_on_boss_defeated)
 	GameManager.screen_flash_requested.connect(_on_screen_flash)
+	GameManager.camera_view_changed.connect(_on_camera_view_changed)
 
 	_build_campaign_hud_widgets()
+	_on_camera_view_changed(GameManager.camera_view_index, GameManager.get_camera_view_name(), GameManager.camera_yaw_step, GameManager.camera_zoom_factor)
 	_refresh_stats()
 	hp_bar.value = _target_hp
 	_on_room_changed(GameManager.current_room_depth)
@@ -662,6 +667,87 @@ func _build_campaign_hud_widgets() -> void:
 	_act_retry_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_act_retry_box.add_theme_constant_override("separation", 8)
 	go_vbox.add_child(_act_retry_box)
+
+	_build_camera_hud_bar()
+
+
+func _build_camera_hud_bar() -> void:
+	var margin_root: MarginContainer = $MarginContainer
+	if margin_root == null:
+		return
+	_camera_pill_panel = PanelContainer.new()
+	_camera_pill_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_camera_pill_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+	_camera_pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel_st: StyleBoxFlat = StyleBoxFlat.new()
+	panel_st.bg_color = Color(0.06, 0.055, 0.085, 0.86)
+	panel_st.border_color = Color(0.54, 0.44, 0.28, 0.72)
+	panel_st.set_border_width_all(1)
+	panel_st.set_corner_radius_all(8)
+	panel_st.content_margin_left = 6.0
+	panel_st.content_margin_right = 6.0
+	panel_st.content_margin_top = 4.0
+	panel_st.content_margin_bottom = 4.0
+	_camera_pill_panel.add_theme_stylebox_override("panel", panel_st)
+	margin_root.add_child(_camera_pill_panel)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_camera_pill_panel.add_child(hb)
+
+	var rot_left_btn: Button = Button.new()
+	rot_left_btn.text = "⟲ Z"
+	rot_left_btn.tooltip_text = "Girar cámara -90° [Z]"
+	rot_left_btn.custom_minimum_size = Vector2(44, 26)
+	rot_left_btn.focus_mode = Control.FOCUS_NONE
+	rot_left_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(rot_left_btn, Color(0.76, 0.64, 0.42, 1.0), false, false)
+	rot_left_btn.pressed.connect(func() -> void:
+		if not get_tree().paused and not GameManager.is_game_over:
+			GameManager.camera_rotate_requested.emit(-1)
+	)
+	hb.add_child(rot_left_btn)
+
+	_camera_view_btn = Button.new()
+	_camera_view_btn.text = "Vista: Isométrica [V]"
+	_camera_view_btn.tooltip_text = "Cambiar preset de cámara [V] • Rueda: Zoom"
+	_camera_view_btn.custom_minimum_size = Vector2(184, 26)
+	_camera_view_btn.focus_mode = Control.FOCUS_NONE
+	_camera_view_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(_camera_view_btn, Color(0.92, 0.76, 0.42, 1.0), false, false)
+	_camera_view_btn.pressed.connect(func() -> void:
+		if not get_tree().paused and not GameManager.is_game_over:
+			GameManager.camera_cycle_requested.emit()
+	)
+	hb.add_child(_camera_view_btn)
+
+	var rot_right_btn: Button = Button.new()
+	rot_right_btn.text = "X ⟳"
+	rot_right_btn.tooltip_text = "Girar cámara +90° [X]"
+	rot_right_btn.custom_minimum_size = Vector2(44, 26)
+	rot_right_btn.focus_mode = Control.FOCUS_NONE
+	rot_right_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(rot_right_btn, Color(0.76, 0.64, 0.42, 1.0), false, false)
+	rot_right_btn.pressed.connect(func() -> void:
+		if not get_tree().paused and not GameManager.is_game_over:
+			GameManager.camera_rotate_requested.emit(1)
+	)
+	hb.add_child(rot_right_btn)
+
+
+func _on_camera_view_changed(_view_index: int, view_name: String, yaw_step: int, zoom_factor: float) -> void:
+	if _camera_view_btn == null:
+		return
+	var angle_deg: int = posmod(yaw_step, 4) * 90
+	var zoom_txt: String = "" if is_equal_approx(zoom_factor, 1.0) else " • %d%%" % int(roundf((1.0 / zoom_factor) * 100.0))
+	_camera_view_btn.text = "%s [V] • %d°%s" % [view_name, angle_deg, zoom_txt]
+	if _camera_pill_panel != null:
+		if _camera_badge_tween != null and _camera_badge_tween.is_running():
+			_camera_badge_tween.kill()
+		_camera_pill_panel.modulate = Color(1.18, 1.12, 0.96, 1.0)
+		_camera_badge_tween = create_tween()
+		_camera_badge_tween.tween_property(_camera_pill_panel, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _refresh_act_retry_buttons() -> void:

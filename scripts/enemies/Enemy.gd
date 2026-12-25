@@ -45,7 +45,6 @@ var _state: State = State.IDLE
 var _state_timer: float = 0.0
 var _target: Player = null
 var _knockback_velocity: Vector3 = Vector3.ZERO
-var _lunge_velocity: Vector3 = Vector3.ZERO
 var _strafe_sign: float = 1.0
 var _has_dealt_hit: bool = false
 
@@ -73,6 +72,7 @@ var _base_model_y: float = 0.0
 var _step_dust_timer: float = 0.0
 var _ambient_fx_timer: float = 0.0
 var _pose_lock_timer: float = 0.0
+var _attack_recover_grace: float = 0.0
 var _pose_tween: Tween = null
 var _tilt_tween: Tween = null
 
@@ -134,7 +134,7 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_preferred_min_dist = 4.6
 			_windup_duration = 0.55
 			_attack_duration = 0.18
-			_cooldown_duration = 1.15
+			_cooldown_duration = 1.12
 		"necromancer":
 			max_health = 62.0 * hp_scale
 			attack_damage = 14.0 * dmg_scale
@@ -142,9 +142,9 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_is_ranged = true
 			_attack_range = 9.5
 			_preferred_min_dist = 5.2
-			_windup_duration = 0.65
+			_windup_duration = 0.50
 			_attack_duration = 0.22
-			_cooldown_duration = 1.45
+			_cooldown_duration = 1.38
 		"brute":
 			max_health = 130.0 * hp_scale
 			attack_damage = 24.0 * dmg_scale
@@ -152,9 +152,9 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_attack_range = 2.5
 			_hit_range = 3.2
 			_aoe_radius = 3.1
-			_windup_duration = 0.72
-			_attack_duration = 0.26
-			_cooldown_duration = 1.05
+			_windup_duration = 0.62
+			_attack_duration = 0.24
+			_cooldown_duration = 0.98
 			_knockback_resist = 0.25
 		"wraith":
 			max_health = 52.0 * hp_scale
@@ -163,8 +163,8 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_attack_range = 2.4
 			_hit_range = 2.65
 			_windup_duration = 0.34
-			_attack_duration = 0.22
-			_cooldown_duration = 0.50
+			_attack_duration = 0.20
+			_cooldown_duration = 0.52
 		"boss_warden":
 			is_boss = true
 			max_health = (320.0 + f * 32.0)
@@ -173,9 +173,9 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_attack_range = 3.2
 			_hit_range = 3.8
 			_aoe_radius = 3.6
-			_windup_duration = 0.62
-			_attack_duration = 0.26
-			_cooldown_duration = 0.85
+			_windup_duration = 0.58
+			_attack_duration = 0.24
+			_cooldown_duration = 0.82
 			_knockback_resist = 0.15
 		"boss_dreadlord":
 			is_boss = true
@@ -185,9 +185,9 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_attack_range = 3.6
 			_hit_range = 4.2
 			_aoe_radius = 4.0
-			_windup_duration = 0.56
-			_attack_duration = 0.26
-			_cooldown_duration = 0.78
+			_windup_duration = 0.50
+			_attack_duration = 0.24
+			_cooldown_duration = 0.76
 			_knockback_resist = 0.10
 		_:  # "skeleton"
 			max_health = 55.0 * hp_scale
@@ -195,6 +195,9 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			move_speed = 3.4 + minf(f * 0.04, 1.5)
 			_attack_range = 1.95
 			_hit_range = 2.25
+			_windup_duration = 0.36
+			_attack_duration = 0.18
+			_cooldown_duration = 0.60
 
 	if is_elite:
 		max_health *= 1.75
@@ -297,24 +300,25 @@ func _physics_process(delta: float) -> void:
 
 		State.ATTACK:
 			_state_timer -= delta
-			velocity.x = _lunge_velocity.x + _knockback_velocity.x
-			velocity.z = _lunge_velocity.z + _knockback_velocity.z
-			_lunge_velocity = _lunge_velocity.move_toward(Vector3.ZERO, delta * (26.0 if archetype == "wraith" else 20.0))
+			velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 14.0, 0.0, 1.0)) + _knockback_velocity.x
+			velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 14.0, 0.0, 1.0)) + _knockback_velocity.z
 			if not _has_dealt_hit and not _is_ranged:
 				_check_melee_hit(dist_to_player, dir_to_player)
 			if _state_timer <= 0.0:
 				_enter_cooldown()
 
 		State.COOLDOWN:
+			_attack_recover_grace = maxf(_attack_recover_grace - delta, 0.0)
+			var recover_ramp: float = 1.0 - clampf(_attack_recover_grace / 0.16, 0.0, 1.0)
 			var cd_tangent: Vector3 = Vector3(-dir_to_player.z, 0.0, dir_to_player.x) * _strafe_sign
 			var cd_dir: Vector3 = Vector3.ZERO
 			var cd_spd: float = 0.0
 			if _is_ranged:
 				cd_dir = (-dir_to_player * 0.55 + cd_tangent).normalized() if dist_to_player < _preferred_min_dist * 0.8 else cd_tangent
-				cd_spd = move_speed * 0.52 * chill_move_mult
+				cd_spd = move_speed * 0.52 * chill_move_mult * recover_ramp
 			elif archetype == "wraith" or archetype == "skeleton":
 				cd_dir = cd_tangent
-				cd_spd = move_speed * 0.36 * chill_move_mult
+				cd_spd = move_speed * 0.42 * chill_move_mult * recover_ramp
 			velocity.x = lerpf(velocity.x, cd_dir.x * cd_spd, clampf(delta * 8.0, 0.0, 1.0)) + _knockback_velocity.x
 			velocity.z = lerpf(velocity.z, cd_dir.z * cd_spd, clampf(delta * 8.0, 0.0, 1.0)) + _knockback_velocity.z
 			_face_direction(dir_to_player, delta * 0.7)
@@ -393,7 +397,7 @@ func _configure_animation_player() -> void:
 		var anim: Animation = _anim_player.get_animation(anim_name)
 		if anim == null:
 			continue
-		if anim_name == "Idle" or anim_name == "Walk":
+		if anim_name == "Idle" or anim_name == "Walk" or anim_name == "Run":
 			anim.loop_mode = Animation.LOOP_LINEAR
 		else:
 			anim.loop_mode = Animation.LOOP_NONE
@@ -407,7 +411,8 @@ func _play_skeletal_anim(anim_name: String, blend: float = 0.14, speed: float = 
 		_anim_player.speed_scale = speed
 		return true
 	_active_anim = anim_name
-	_anim_player.play(anim_name, blend, speed)
+	_anim_player.speed_scale = speed
+	_anim_player.play(anim_name, blend, 1.0)
 	return true
 
 
@@ -415,23 +420,23 @@ func _get_next_attack_anim_info() -> Dictionary:
 	var next_counter: int = _attack_counter + 1
 	match archetype:
 		"skeleton":
-			return {"name": "Attack_Sword", "strike": 0.50}
+			return {"name": "Attack_Sword", "strike": 0.32}
 		"archer":
-			return {"name": "Attack_Bow", "strike": 0.72}
+			return {"name": "Attack_Bow", "strike": 0.58}
 		"necromancer":
-			return {"name": "Attack_Cast", "strike": 0.56}
+			return {"name": "Attack_Cast", "strike": 0.45}
 		"brute":
-			return {"name": "Attack_Smash", "strike": 0.70}
+			return {"name": "Attack_Smash", "strike": 0.56}
 		"wraith":
-			return {"name": "Attack_Scythe", "strike": 0.45}
+			return {"name": "Attack_Scythe", "strike": 0.36}
 		"boss_warden":
 			if (next_counter % 2) != 0:
-				return {"name": "Attack_Slam", "strike": 0.79}
-			return {"name": "Attack_Slash", "strike": 0.62}
+				return {"name": "Attack_Slam", "strike": 0.63}
+			return {"name": "Attack_Slash", "strike": 0.50}
 		"boss_dreadlord":
 			if (next_counter % 3) == 0:
-				return {"name": "Attack_Roar", "strike": 0.46}
-			return {"name": "Attack_Halberd", "strike": 0.60}
+				return {"name": "Attack_Roar", "strike": 0.37}
+			return {"name": "Attack_Halberd", "strike": 0.48}
 		_:
 			return {"name": "", "strike": 0.5}
 
@@ -485,45 +490,96 @@ func _update_procedural_motion(delta: float) -> void:
 		var tilt_target_scale: Vector3 = Vector3.ONE
 		var tilt_target_y: float = 0.0
 		var tilt_w: float = clampf(delta * 12.0, 0.0, 1.0)
-		var anim_moving: bool = horiz_speed > 0.35 and (_state == State.CHASE or _state == State.COOLDOWN)
+		var anim_moving: bool = horiz_speed > 0.35 and (_state == State.CHASE or (_state == State.COOLDOWN and _attack_recover_grace <= 0.0))
+		var active_clip_spd: float = 1.0
+		var using_run_clip: bool = false
 		if _state != State.WINDUP and _state != State.ATTACK:
 			if anim_moving:
-				var walk_speed: float = clampf(horiz_speed / 3.4, 0.80, 1.85) * speed_mult
-				_play_skeletal_anim("Walk", 0.16, walk_speed)
+				var want_run: bool = false
+				if _state == State.CHASE and _anim_player.has_animation("Run"):
+					match archetype:
+						"wraith":
+							want_run = horiz_speed > 3.6
+						"skeleton":
+							want_run = horiz_speed > 2.85
+						"boss_warden", "boss_dreadlord":
+							want_run = _phase_two and horiz_speed > 4.15
+						_:
+							want_run = false
+				if want_run:
+					using_run_clip = true
+					var run_ref: float = 3.85
+					match archetype:
+						"archer":
+							run_ref = 3.99
+						"necromancer":
+							run_ref = 1.85
+						"brute":
+							run_ref = 3.15
+						"wraith":
+							run_ref = 4.65
+						"boss_warden":
+							run_ref = 4.49
+						"boss_dreadlord":
+							run_ref = 4.97
+						_:
+							run_ref = 3.85
+					active_clip_spd = clampf(horiz_speed / run_ref, 0.82, 1.38)
+					_play_skeletal_anim("Run", 0.16, active_clip_spd)
+				else:
+					var walk_ref: float = 1.35
+					match archetype:
+						"skeleton":
+							walk_ref = 1.35
+						"brute":
+							walk_ref = 1.40
+						"necromancer":
+							walk_ref = 1.55
+						"archer":
+							walk_ref = 1.70
+						"boss_warden":
+							walk_ref = 1.95
+						"boss_dreadlord":
+							walk_ref = 2.15
+						"wraith":
+							walk_ref = 2.65
+						_:
+							walk_ref = 1.50
+					active_clip_spd = clampf(horiz_speed / walk_ref, 0.78, 1.75)
+					_play_skeletal_anim("Walk", 0.16, active_clip_spd)
 			elif not (_state == State.COOLDOWN and _active_anim.begins_with("Attack_") and _anim_player.is_playing()):
-				_play_skeletal_anim("Idle", 0.20, speed_mult)
-		# Additive dynamic lean, wraith hover, and stride squash layered on top of AnimationPlayer!
+				_play_skeletal_anim("Idle", 0.22, speed_mult)
+		# Keep IK feet grounded on legged skeletons (no additive Y-hop or forward X-tilt); preserve Wraith spectral hover.
 		if _tilt_pivot != null and _state != State.WINDUP and _state != State.ATTACK and (_tilt_tween == null or not _tilt_tween.is_running()):
 			var local_v: Vector3 = visual_root.global_transform.basis.inverse() * velocity
-			var roll_lean: float = -clampf(local_v.x / maxf(move_speed, 0.5), -1.0, 1.0) * 11.0
+			var roll_lean: float = -clampf(local_v.x / maxf(move_speed, 0.5), -1.0, 1.0) * 9.0
 			if archetype == "wraith":
-				tilt_target_y = 0.18 + sin(_anim_time * 1.1) * 0.14
-				tilt_target_rot = Vector3(-16.0 if anim_moving else -6.0, 0.0, sin(_anim_time * 0.85) * 9.0 + roll_lean)
-				tilt_target_scale = Vector3(0.96, 1.04, 1.0)
+				tilt_target_y = 0.14 + sin(_anim_time * 1.1) * 0.09
+				tilt_target_rot = Vector3(-12.0 if anim_moving else -4.0, 0.0, sin(_anim_time * 0.85) * 6.5 + roll_lean)
+				tilt_target_scale = Vector3(0.97, 1.03, 1.0)
 			elif anim_moving:
-				var stomp: float = absf(sin(_anim_time * (0.68 if (archetype == "brute" or is_boss) else 0.95)))
-				var pitch_fwd: float = clampf(local_v.z / maxf(move_speed, 0.5), -1.0, 0.6) * (9.5 if (archetype == "brute" or is_boss) else 12.0)
-				tilt_target_y = stomp * (0.10 if (archetype == "brute" or is_boss) else 0.06)
-				tilt_target_rot = Vector3(pitch_fwd, 0.0, roll_lean + sin(_anim_time * 0.7) * 4.5)
-				tilt_target_scale = Vector3(1.04 - stomp * 0.05, 0.96 + stomp * 0.07, 1.04 - stomp * 0.05)
+				tilt_target_y = 0.0
+				tilt_target_rot = Vector3(0.0, 0.0, roll_lean * 0.45)
+				tilt_target_scale = Vector3.ONE
 			else:
-				var idle_b: float = sin(_anim_time * 0.75) * 0.025
-				tilt_target_rot = Vector3(0.0, 0.0, sin(_anim_time * 0.5) * 2.5)
-				tilt_target_scale = Vector3(1.0 + idle_b, 1.0 - idle_b, 1.0 + idle_b)
+				tilt_target_y = 0.0
+				tilt_target_rot = Vector3.ZERO
+				tilt_target_scale = Vector3.ONE
 			_tilt_pivot.position.y = lerpf(_tilt_pivot.position.y, tilt_target_y, tilt_w)
 			_tilt_pivot.rotation_degrees = _tilt_pivot.rotation_degrees.lerp(tilt_target_rot, tilt_w)
 			_tilt_pivot.scale = _tilt_pivot.scale.lerp(tilt_target_scale, tilt_w)
 		if is_moving:
 			_step_dust_timer -= delta
 			if _step_dust_timer <= 0.0:
+				var step_interval: float = (0.285 if using_run_clip else 0.48) / maxf(active_clip_spd, 0.5)
 				if archetype == "brute" or is_boss:
-					_step_dust_timer = 0.34 if is_boss else 0.40
+					_step_dust_timer = step_interval
 					GameManager.play_sfx_at("heavy_step", global_position, 0.10)
 					VFX.spawn_dust(global_position, Color(0.48, 0.42, 0.38, 0.55), 3)
 					if is_boss:
 						GameManager.request_camera_shake(0.05, 0.08)
 				elif archetype == "skeleton" or archetype == "archer":
-					_step_dust_timer = 0.30
+					_step_dust_timer = step_interval
 					GameManager.play_sfx_at("bone_step", global_position, 0.14)
 		return
 
@@ -678,24 +734,26 @@ func _enter_windup() -> void:
 		VFX.spawn_ring(global_position, Color(0.24, 0.95, 0.45, 0.72), 1.8, _state_timer)
 		VFX.spawn_rising_motes(global_position, Color(0.30, 1.0, 0.52, 0.9), 4, 1.8)
 
-	# Skeletal models play synchronized rigged attack animation + subtle additive anticipation coil on tilt pivot!
+	# Skeletal models play synchronized rigged attack animation; only Wraith uses additive hover/coil on tilt pivot.
 	if _anim_player != null:
 		if _tilt_pivot != null:
 			if _tilt_tween != null and _tilt_tween.is_running():
 				_tilt_tween.kill()
-			_tilt_tween = create_tween()
-			_tilt_tween.set_parallel(true)
-			var coil_rx: float = 12.0 if (is_heavy_slam or is_boss) else (6.0 if _is_ranged else 10.0)
-			var coil_sc: Vector3 = Vector3(1.13, 0.86, 1.13) if is_heavy_slam else Vector3(1.07, 0.92, 1.07)
-			_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3(coil_rx, 0.0, -5.0 if not _is_ranged else 0.0), _state_timer * 0.88).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			_tilt_tween.tween_property(_tilt_pivot, "scale", coil_sc, _state_timer * 0.88).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			if archetype == "wraith":
+				_tilt_tween = create_tween()
+				_tilt_tween.set_parallel(true)
+				_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3(10.0, 0.0, -5.0), _state_timer * 0.88).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3(1.06, 0.94, 1.06), _state_timer * 0.88).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 				_tilt_tween.tween_property(_tilt_pivot, "position:y", 0.10, _state_timer * 0.88)
+			else:
+				_tilt_pivot.position.y = 0.0
+				_tilt_pivot.rotation_degrees = Vector3.ZERO
+				_tilt_pivot.scale = Vector3.ONE
 		var atk_info: Dictionary = _get_next_attack_anim_info()
 		var atk_anim: String = str(atk_info["name"])
 		var strike_sec: float = float(atk_info["strike"])
-		var anim_speed: float = clampf(strike_sec / maxf(_state_timer, 0.15), 0.65, 2.0)
-		if _play_skeletal_anim(atk_anim, 0.08, anim_speed, true):
+		var anim_speed: float = clampf(strike_sec / maxf(_state_timer, 0.15), 0.82, 1.48)
+		if _play_skeletal_anim(atk_anim, 0.10, anim_speed, true):
 			return
 
 	# Exaggerated anticipation coil-back & squash for non-rigged procedural fallback!
@@ -739,25 +797,22 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 	_refresh_overlay()
 
 	var is_slam_now: bool = (archetype == "brute") or (archetype == "boss_warden" and _attack_counter % 2 != 0) or (archetype == "boss_dreadlord" and _attack_counter % 3 == 1)
-	_lunge_velocity = Vector3.ZERO
 
 	if _anim_player != null and _tilt_pivot != null:
 		if _tilt_tween != null and _tilt_tween.is_running():
 			_tilt_tween.kill()
-		_tilt_tween = create_tween()
-		_tilt_tween.set_parallel(true)
-		if is_slam_now:
-			_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3(-18.0, 0.0, 0.0), _attack_duration * 0.55).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-			_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3(1.24, 0.78, 1.24), _attack_duration * 0.55).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		elif _is_ranged:
-			_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3(8.0, 0.0, 0.0), _attack_duration * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3(0.95, 1.06, 0.95), _attack_duration * 0.5)
-		else:
+		if archetype == "wraith":
+			_tilt_tween = create_tween()
+			_tilt_tween.set_parallel(true)
 			_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3(-16.0, 0.0, 6.0), _attack_duration * 0.6).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-			_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3(0.92, 1.08, 1.12), _attack_duration * 0.6)
-		_tilt_tween.chain().set_parallel(true)
-		_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+			_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3(0.94, 1.06, 1.10), _attack_duration * 0.6)
+			_tilt_tween.chain().set_parallel(true)
+			_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		else:
+			_tilt_pivot.position.y = 0.0
+			_tilt_pivot.rotation_degrees = Vector3.ZERO
+			_tilt_pivot.scale = Vector3.ONE
 
 	# Skeletal models rely on AnimationPlayer follow-through; procedural models run whole-body tweening.
 	if _anim_player == null and _model_node != null:
@@ -817,7 +872,6 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 				for deg: float in fan:
 					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 11.0, attack_damage * 0.85, "warden_flame")
 			else:
-				_lunge_velocity = dir_to_player * 9.5
 				GameManager.play_sfx_at("boss_slam", global_position, 0.08)
 				GameManager.request_camera_shake(0.32, 0.24)
 				GameManager.request_camera_punch(Vector3(0.0, 0.0, 1.0), 0.24)
@@ -844,36 +898,26 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 					VFX.spawn_summon_beam(guard_pos, Color(0.98, 0.16, 0.22, 0.92))
 					summon_requested.emit(guard_pos)
 			else:
-				_lunge_velocity = dir_to_player * 10.5
 				GameManager.play_sfx_at("boss_slam", global_position, 0.06)
 				GameManager.request_camera_shake(0.40, 0.28)
 				GameManager.request_camera_punch(Vector3(0.0, 0.0, 1.0), 0.30)
 				VFX.spawn_slam_impact(global_position, Color(0.98, 0.14, 0.18, 0.95), _aoe_radius)
 		"brute":
-			_lunge_velocity = dir_to_player * 6.5
 			GameManager.play_sfx_at("boss_slam", global_position, 0.1)
 			GameManager.request_camera_shake(0.28, 0.20)
 			GameManager.request_camera_punch(dir_to_player, 0.18)
 			VFX.spawn_slam_impact(global_position, Color(0.92, 0.48, 0.18, 0.88), _aoe_radius)
 		"wraith":
-			_lunge_velocity = dir_to_player * 13.8
 			GameManager.play_sfx_at("wraith_swoosh", global_position, 0.12)
 			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, Color(0.32, 0.94, 1.0, 0.95), 2.35, -20.0)
-			VFX.spawn_silhouette(_model_node, Color(0.35, 0.90, 1.0, 0.55), 0.34)
-			for t_delay: float in [0.06, 0.12]:
-				get_tree().create_timer(t_delay, false).timeout.connect(func() -> void:
-					if is_inside_tree() and _state != State.DEAD and is_instance_valid(_model_node):
-						VFX.spawn_silhouette(_model_node, Color(0.35, 0.90, 1.0, 0.42), 0.28)
-				)
 		_:
-			_lunge_velocity = dir_to_player * 7.2
 			GameManager.play_sfx_at("sword_swing_2", global_position, 0.12)
 			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, Color(0.95, 0.34, 0.22, 0.82), 1.85, 14.0)
 
 
 func _enter_cooldown() -> void:
 	_state = State.COOLDOWN
-	_lunge_velocity = Vector3.ZERO
+	_attack_recover_grace = 0.16
 	_strafe_sign = -_strafe_sign if randf() < 0.65 else _strafe_sign
 	_state_timer = _cooldown_duration * (0.72 if _phase_two else 1.0)
 	if not _is_flashing:

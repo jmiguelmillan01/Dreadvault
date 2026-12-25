@@ -234,8 +234,8 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 8
 theme_override_colors/font_color = Color(0.66, 0.62, 0.56, 0.85)
-theme_override_font_sizes/font_size = 13
-text = "WASD / Flechas: Mover   |   Clic Izq / J: Atacar   |   Espacio / Shift: Dash   |   Q: Frasco   |   E: Interactuar"
+theme_override_font_sizes/font_size = 12
+text = "WASD: Mover  |  Clic/J: Atacar  |  Espacio: Dash  |  Q: Frasco  |  E: Usar  |  V/Z/X + Rueda: Vista"
 
 [node name="BossBarContainer" type="VBoxContainer" parent="."]
 visible = false

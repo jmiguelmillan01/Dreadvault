@@ -42,6 +42,12 @@ from animate_expansion import (
     set_vertex_exclusive_weight,
     tag_int_attribute,
 )
+from generate_biped_animations import (
+    BONE_MAP,
+    apply_bezier_curves,
+    build_bone_lookup,
+    generate_all_for_armature,
+)
 
 
 # =============================================================================
@@ -424,6 +430,7 @@ def build_npc_merchant():
     pose_world(arm_obj, "Arm_L", rx_deg=-6.0, ry_deg=-6.0)
     pose_world(arm_obj, "Arm_R", rx_deg=-8.0, ry_deg=6.0)
     key_all_bones(arm_obj, 48)
+    apply_bezier_curves(act_i, arm_obj, cyclic=True)
     push_action_to_nla(arm_obj, act_i, "Idle", 1, 48)
 
     # Wave (1-28): friendly beckoning wave with right hand + head nod
@@ -445,6 +452,7 @@ def build_npc_merchant():
         key_all_bones(arm_obj, f)
     reset_pose(arm_obj)
     key_all_bones(arm_obj, 28)
+    apply_bezier_curves(act_w, arm_obj, cyclic=False)
     push_action_to_nla(arm_obj, act_w, "Wave", 1, 28)
 
     # Trade (1-24): leans forward presenting wares
@@ -458,7 +466,11 @@ def build_npc_merchant():
     key_all_bones(arm_obj, 10)
     reset_pose(arm_obj)
     key_all_bones(arm_obj, 24)
+    apply_bezier_curves(act_t, arm_obj, cyclic=False)
     push_action_to_nla(arm_obj, act_t, "Trade", 1, 24)
+
+    # Also attach Walk (30f), Run (18f), Sword_Attack (24f) so all characters share complete biped set
+    generate_all_for_armature(arm_obj, BONE_MAP, push_nla=True)
 
     out_path = os.path.join(PROJECT_ROOT, "assets", "models", "characters", "npc_merchant_anim.glb")
     export_animated_glb(arm_obj, mesh_obj, out_path)

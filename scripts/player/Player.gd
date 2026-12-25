@@ -66,6 +66,7 @@ var _flash_material: StandardMaterial3D
 var _dash_material: StandardMaterial3D
 var _shield_material: StandardMaterial3D
 var _meshes: Array[MeshInstance3D] = []
+var _audio_listener: AudioListener3D = null
 var _action_tween: Tween = null
 var _tilt_tween: Tween = null
 var _slash_mat: StandardMaterial3D = null
@@ -118,9 +119,9 @@ func _ready() -> void:
 		var shadow: ContactShadow = ContactShadow.new()
 		add_child(shadow)
 		shadow.setup(_tilt_pivot, 0.66)
-	var listener: AudioListener3D = get_node_or_null("AudioListener3D") as AudioListener3D
-	if listener != null:
-		listener.make_current()
+	_audio_listener = get_node_or_null("AudioListener3D") as AudioListener3D
+	if _audio_listener != null:
+		_audio_listener.make_current()
 	attack_hitbox.body_entered.connect(_on_attack_hitbox_body_entered)
 	GameManager.stats_changed.connect(_on_stats_changed)
 	GameManager.economy_changed.connect(_sync_equipped_sword)
@@ -139,6 +140,14 @@ func _physics_process(delta: float) -> void:
 	if GameManager.is_game_over:
 		return
 
+	if _audio_listener != null:
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		if cam != null:
+			var cam_fwd: Vector3 = -cam.global_transform.basis.z
+			cam_fwd.y = 0.0
+			if cam_fwd.length_squared() > 0.001:
+				cam_fwd = cam_fwd.normalized()
+				_audio_listener.global_rotation = Vector3(0.0, atan2(-cam_fwd.x, -cam_fwd.z), 0.0)
 	_update_timers(delta)
 	var move_input: Vector3 = _get_camera_relative_input()
 
@@ -188,7 +197,7 @@ func _physics_process(delta: float) -> void:
 					_tilt_pivot.scale = Vector3(1.10, 0.88, 1.10)
 
 		var target_vel: Vector3 = move_input * GameManager.move_speed
-		var accel_rate: float = 20.0 if move_input.length_squared() > 0.01 else 14.0
+		var accel_rate: float = 15.5 if move_input.length_squared() > 0.01 else 13.0
 		velocity.x = lerpf(velocity.x, target_vel.x, clampf(delta * accel_rate, 0.0, 1.0)) + _knockback_velocity.x
 		velocity.z = lerpf(velocity.z, target_vel.z, clampf(delta * accel_rate, 0.0, 1.0)) + _knockback_velocity.z
 		_knockback_velocity = _knockback_velocity.move_toward(Vector3.ZERO, delta * 26.0)
@@ -348,7 +357,7 @@ func _configure_animation_player() -> void:
 		var anim: Animation = _anim_player.get_animation(anim_name)
 		if anim == null:
 			continue
-		if anim_name == "Idle" or anim_name == "Walk" or anim_name == "Dash":
+		if anim_name == "Idle" or anim_name == "Walk" or anim_name == "Run" or anim_name == "Dash":
 			anim.loop_mode = Animation.LOOP_LINEAR
 		else:
 			anim.loop_mode = Animation.LOOP_NONE
@@ -362,7 +371,8 @@ func _play_skeletal_anim(anim_name: String, blend: float = 0.14, speed: float = 
 		_anim_player.speed_scale = speed
 		return true
 	_active_anim = anim_name
-	_anim_player.play(anim_name, blend, speed)
+	_anim_player.speed_scale = speed
+	_anim_player.play(anim_name, blend, 1.0)
 	return true
 
 
@@ -529,33 +539,41 @@ func _update_procedural_motion(move_input: Vector3, delta: float) -> void:
 				_tilt_pivot.position.y = sin(d_prog * PI) * 0.14
 				_tilt_pivot.rotation_degrees = _tilt_pivot.rotation_degrees.lerp(Vector3(-24.0, 0.0, 0.0), clampf(delta * 24.0, 0.0, 1.0))
 				_tilt_pivot.scale = _tilt_pivot.scale.lerp(Vector3(0.84, 0.88, 1.24), clampf(delta * 24.0, 0.0, 1.0))
-		elif _is_attacking or _action_pose_timer > 0.0 or _hurt_pose_timer > 0.0:
+		elif _is_attacking or _hurt_pose_timer > 0.0:
+			pass
+		elif _action_pose_timer > 0.0 and not (skeletal_speed > 1.35 and move_input.length_squared() > 0.01):
 			pass
 		elif skeletal_speed > 0.55 and move_input.length_squared() > 0.01:
-			var walk_spd_scale: float = clampf(skeletal_speed / 5.2, 0.85, 1.75)
-			_play_skeletal_anim("Walk", 0.10, walk_spd_scale)
-			# Layer directional strafe/acceleration lean + stride squash ON TOP of Walk animation!
-			var stride_rate: float = 12.6 * (GameManager.move_speed / 6.0)
+			_action_pose_timer = 0.0
+			var use_run: bool = _anim_player.has_animation("Run") and skeletal_speed > 3.25
+			var clip_len: float = 0.567 if use_run else 0.967
+			var stride_speed_scale: float = 1.0
+			if use_run:
+				stride_speed_scale = clampf(skeletal_speed / 3.95, 0.78, 1.85)
+				_play_skeletal_anim("Run", 0.11, stride_speed_scale)
+			else:
+				stride_speed_scale = clampf(skeletal_speed / 1.32, 0.75, 2.15)
+				_play_skeletal_anim("Walk", 0.11, stride_speed_scale)
+			# Sync footsteps & subtle lateral weight directly to ground contact without lifting feet off floor
+			var stride_rate: float = (TAU / maxf(clip_len / stride_speed_scale, 0.22))
 			var prev_sin: float = sin(_walk_cycle)
 			_walk_cycle += delta * stride_rate
 			var cur_sin: float = sin(_walk_cycle)
 			if _tilt_pivot != null:
 				var local_vel: Vector3 = visual_root.global_transform.basis.inverse() * velocity
 				var spd_ref: float = maxf(GameManager.move_speed, 0.1)
-				var lean_pitch: float = clampf(local_vel.z / spd_ref, -1.0, 0.72) * 14.0
-				var lean_roll: float = -clampf(local_vel.x / spd_ref, -1.0, 1.0) * 13.0
-				var hop: float = pow(absf(cur_sin), 0.75)
-				_tilt_pivot.position.y = lerpf(_tilt_pivot.position.y, hop * 0.045, lean_w)
-				_tilt_pivot.rotation_degrees = _tilt_pivot.rotation_degrees.lerp(Vector3(lean_pitch, 0.0, lean_roll + cur_sin * 4.0), lean_w)
-				_tilt_pivot.scale = _tilt_pivot.scale.lerp(Vector3(1.03 - hop * 0.04, 0.96 + hop * 0.06, 1.03 - hop * 0.04), lean_w)
+				var lean_roll: float = -clampf(local_vel.x / spd_ref, -1.0, 1.0) * 3.5
+				_tilt_pivot.position.y = lerpf(_tilt_pivot.position.y, 0.0, lean_w)
+				_tilt_pivot.rotation_degrees = _tilt_pivot.rotation_degrees.lerp(Vector3(0.0, 0.0, lean_roll), lean_w)
+				_tilt_pivot.scale = _tilt_pivot.scale.lerp(Vector3.ONE, lean_w)
 			# Sync footsteps directly with walk stride crossings instead of blind timer drift
 			_step_sound_timer = maxf(_step_sound_timer - delta, 0.0)
 			if ((prev_sin < 0.0 and cur_sin >= 0.0) or (prev_sin > 0.0 and cur_sin <= 0.0)) and _step_sound_timer <= 0.0:
-				_step_sound_timer = 0.13
+				_step_sound_timer = 0.18 if use_run else 0.24
 				GameManager.play_sfx("footstep", 0.18)
 				VFX.spawn_dust(global_position, Color(0.48, 0.44, 0.40, 0.45), 3)
 		else:
-			_play_skeletal_anim("Idle", 0.16, 1.0)
+			_play_skeletal_anim("Idle", 0.18, 1.0)
 			if _tilt_pivot != null:
 				var t_breath: float = sin(Time.get_ticks_msec() * 0.0042)
 				_tilt_pivot.position.y = lerpf(_tilt_pivot.position.y, 0.0, lean_w)
@@ -749,15 +767,15 @@ func _can_attack() -> bool:
 func _get_weapon_feel(wid: String) -> Dictionary:
 	match wid:
 		"ash_greatsword", "sword_bone_cleaver":
-			return {"windup": 0.090, "active": 1.22, "lunge": 1.28, "slash": 1.32, "squash": Vector3(1.16, 0.84, 1.16), "lean": -16.0}
+			return {"windup": 0.130, "active": 1.24, "slash": 1.32, "squash": Vector3(1.14, 0.86, 1.14), "lean": -14.0}
 		"spectral_saber", "sword_ember_katana":
-			return {"windup": 0.036, "active": 0.86, "lunge": 1.16, "slash": 0.96, "squash": Vector3(1.06, 0.94, 1.06), "lean": -11.0}
+			return {"windup": 0.064, "active": 0.88, "slash": 0.96, "squash": Vector3(1.05, 0.95, 1.05), "lean": -10.0}
 		"crimson_vampire", "sword_plague_fang":
-			return {"windup": 0.050, "active": 0.96, "lunge": 1.12, "slash": 1.08, "squash": Vector3(1.10, 0.90, 1.10), "lean": -13.0}
+			return {"windup": 0.082, "active": 0.96, "slash": 1.08, "squash": Vector3(1.08, 0.92, 1.08), "lean": -12.0}
 		"runic_storm", "sword_abyssal_edge", "sword_sovereign":
-			return {"windup": 0.058, "active": 1.08, "lunge": 1.20, "slash": 1.22, "squash": Vector3(1.12, 0.88, 1.12), "lean": -14.0}
+			return {"windup": 0.094, "active": 1.08, "slash": 1.22, "squash": Vector3(1.10, 0.90, 1.10), "lean": -13.0}
 		_:
-			return {"windup": 0.052, "active": 1.00, "lunge": 1.00, "slash": 1.00, "squash": Vector3(1.09, 0.91, 1.09), "lean": -12.0}
+			return {"windup": 0.088, "active": 1.00, "slash": 1.00, "squash": Vector3(1.08, 0.92, 1.08), "lean": -11.0}
 
 
 func _start_attack() -> void:
@@ -769,20 +787,20 @@ func _start_attack() -> void:
 	_pending_is_backhand = is_backhand
 	_pending_feel = _get_weapon_feel(GameManager.equipped_weapon_id)
 
-	var windup_time: float = maxf(0.032, (float(_pending_feel["windup"]) * (1.28 if is_finisher else 1.0)) / sqrt(speed_mult))
-	var active_time: float = maxf(0.085, (BASE_ATTACK_ACTIVE_TIME * float(_pending_feel["active"]) * (1.24 if is_finisher else 1.0)) / speed_mult)
+	var windup_time: float = maxf(0.050, (float(_pending_feel["windup"]) * (1.22 if is_finisher else 1.0)) / sqrt(speed_mult))
+	var active_time: float = maxf(0.095, (BASE_ATTACK_ACTIVE_TIME * float(_pending_feel["active"]) * (1.26 if is_finisher else 1.0)) / speed_mult)
 	_pending_active_time = active_time
 	_is_attacking = true
 	_attack_in_windup = true
 	_attack_windup_timer = windup_time
 	_attack_active_timer = 0.0
-	_attack_cooldown_timer = maxf(windup_time + active_time + 0.03, (BASE_ATTACK_COOLDOWN * (1.16 if is_finisher else 1.0)) / speed_mult)
-	_action_pose_timer = windup_time + active_time + (0.18 if is_finisher else 0.13)
+	_attack_cooldown_timer = maxf(windup_time + active_time + 0.04, (BASE_ATTACK_COOLDOWN * (1.16 if is_finisher else 1.0)) / speed_mult)
+	_action_pose_timer = windup_time + active_time + (0.16 if is_finisher else 0.11)
 	_hit_enemies_this_swing.clear()
 
 	# 3-hit combo: 0 Forehand Cleave -> 1 Agile Backhand -> 2 Heavy Spinning Finisher!
 	_combo_step = (_combo_step + 1) % 3
-	_combo_reset_timer = 0.92
+	_combo_reset_timer = 0.96
 
 	if _use_mouse_aim:
 		var mouse_dir: Vector3 = _get_mouse_aim_direction()
@@ -798,9 +816,16 @@ func _start_attack() -> void:
 		_hero_model.rotation_degrees = _hero_base_rot_deg
 		_hero_model.scale = Vector3.ONE
 		var anim_len: float = maxf(_anim_player.get_animation(atk_anim).length, 0.25)
-		var total_anim_dur: float = maxf(_action_pose_timer + 0.04, 0.26)
-		var anim_speed: float = clampf(anim_len / total_anim_dur, 1.25, 3.2)
-		_play_skeletal_anim(atk_anim, 0.04, anim_speed, true)
+		var anim_speed: float = 1.0
+		if is_finisher:
+			# Attack_3 spans 0.70s: crouch f4 (0.10s), whirlwind f6..f14 (0.17..0.43s), recover f22 (0.70s)
+			var strike_end: float = windup_time + active_time + 0.06
+			anim_speed = clampf(0.45 / maxf(strike_end, 0.22), 1.05, 2.05)
+		else:
+			# Attack_1/2 span 0.50s: windup peak f4 (0.10s), impact sweep f8..f10 (0.23..0.30s)
+			var hit_window: float = windup_time + active_time * 0.42
+			anim_speed = clampf((anim_len * 0.36) / maxf(hit_window, 0.09), 1.05, 2.25)
+		_play_skeletal_anim(atk_anim, 0.06, anim_speed, true)
 
 	# Subtle anticipation coil-back on tilt pivot
 	if _tilt_pivot != null:
@@ -837,11 +862,6 @@ func _release_attack_strike() -> void:
 		if mouse_dir.length_squared() > 0.001:
 			_facing_dir = mouse_dir
 			visual_root.rotation.y = atan2(-_facing_dir.x, -_facing_dir.z)
-
-	# Forward combat lunge impulse synchronized with blade release
-	var lunge_mult: float = float(feel.get("lunge", 1.0))
-	_knockback_velocity += _facing_dir * (8.2 if is_finisher else (6.2 if is_backhand else 5.2)) * lunge_mult
-	VFX.spawn_dust(global_position - _facing_dir * 0.35, Color(0.55, 0.50, 0.44, 0.48), 4 if is_finisher else 2)
 
 	var slash_mult: float = float(feel.get("slash", 1.0))
 	var rng: float = GameManager.attack_range_mult * (1.24 if is_finisher else 1.0) * lerpf(1.0, slash_mult, 0.45)
@@ -1131,11 +1151,16 @@ func _setup_weapon_socket() -> void:
 	var skel: Skeleton3D = _hero_model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skel == null:
 		return
-	if skel.find_bone("Hand_R") == -1:
+	var socket_bone: String = ""
+	for candidate: String in ["Weapon_R", "Hand_R", "Hand.R"]:
+		if skel.find_bone(candidate) != -1:
+			socket_bone = candidate
+			break
+	if socket_bone.is_empty():
 		return
 	_hand_socket = BoneAttachment3D.new()
 	_hand_socket.name = "HandRSocket"
-	_hand_socket.bone_name = "Hand_R"
+	_hand_socket.bone_name = socket_bone
 	skel.add_child(_hand_socket)
 
 
