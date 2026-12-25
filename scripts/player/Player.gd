@@ -1216,6 +1216,7 @@ func _sync_equipped_sword() -> void:
 		return
 	var target_id: String = GameManager.equipped_weapon_id
 	if target_id == _equipped_sword_id and _sword_node != null and is_instance_valid(_sword_node):
+		_sword_node.visible = false
 		return
 	_equipped_sword_id = target_id
 	if _sword_node != null and is_instance_valid(_sword_node):
@@ -1235,6 +1236,8 @@ func _sync_equipped_sword() -> void:
 			_hand_socket.add_child(_sword_node)
 			if used_fallback and target_id != "iron_sword":
 				_tint_sword_meshes(_sword_node, w.get("accent", Color.WHITE) as Color)
+			# New sculpted knight already carries its integrated broadsword cleanly in Hand.R
+			_sword_node.visible = false
 	_meshes.clear()
 	_collect_meshes(visual_root)
 

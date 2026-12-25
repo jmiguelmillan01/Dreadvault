@@ -76,7 +76,7 @@ def arm_is_forward_at_rest(arm_obj, lookup, key="Arm_L"):
     return d.y < -0.45 and d.z > -0.65
 
 
-def set_biped_guard_pose(arm_obj, lookup, scale=1.0, heavy=False, cape=False, wings=False, bow_hold=False, sword_guard_arm=True):
+def set_biped_guard_pose(arm_obj, lookup, scale=1.0, heavy=False, cape=False, wings=False, bow_hold=False, bow_side="L", sword_guard_arm=True):
     reset_biped_pose(arm_obj)
     pose_bone(arm_obj, lookup, "Hips", rx_deg=4.0, rz_deg=-6.0, loc=(0.0, 0.0, -0.055 * scale))
     pose_bone(arm_obj, lookup, "Spine", rx_deg=3.0 if not heavy else 4.0, rz_deg=4.0)
@@ -85,13 +85,22 @@ def set_biped_guard_pose(arm_obj, lookup, scale=1.0, heavy=False, cape=False, wi
     pose_bone(arm_obj, lookup, "Head", rx_deg=-3.0, rz_deg=0.0)
 
     if bow_hold:
-        l_fwd = arm_is_forward_at_rest(arm_obj, lookup, "Arm_L")
-        pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=-3.0, rz_deg=4.0)
-        pose_bone(arm_obj, lookup, "Arm_L", rx_deg=(-6.0 if l_fwd else -46.0), ry_deg=6.0)
-        pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(4.0 if l_fwd else 8.0))
-        pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=3.0, rz_deg=-4.0)
-        pose_bone(arm_obj, lookup, "Arm_R", rx_deg=-14.0, ry_deg=8.0)
-        pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-22.0)
+        if bow_side == "R":
+            r_fwd = arm_is_forward_at_rest(arm_obj, lookup, "Arm_R")
+            pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=3.0, rz_deg=-4.0)
+            pose_bone(arm_obj, lookup, "Arm_R", rx_deg=(-8.0 if r_fwd else -38.0), ry_deg=8.0)
+            pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=(-4.0 if r_fwd else -12.0))
+            pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=-3.0, rz_deg=4.0)
+            pose_bone(arm_obj, lookup, "Arm_L", rx_deg=-14.0, ry_deg=-8.0)
+            pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=-22.0)
+        else:
+            l_fwd = arm_is_forward_at_rest(arm_obj, lookup, "Arm_L")
+            pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=-3.0, rz_deg=4.0)
+            pose_bone(arm_obj, lookup, "Arm_L", rx_deg=(-6.0 if l_fwd else -46.0), ry_deg=6.0)
+            pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(4.0 if l_fwd else 8.0))
+            pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=3.0, rz_deg=-4.0)
+            pose_bone(arm_obj, lookup, "Arm_R", rx_deg=-14.0, ry_deg=8.0)
+            pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-22.0)
     else:
         pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=4.0, rz_deg=-4.0)
         pose_bone(arm_obj, lookup, "Arm_R", rx_deg=(-18.0 if sword_guard_arm else -12.0), ry_deg=10.0)
@@ -115,12 +124,13 @@ def set_biped_guard_pose(arm_obj, lookup, scale=1.0, heavy=False, cape=False, wi
     )
 
 
-def anim_standard_idle(arm_obj, lookup, end_frame=40, heavy=False, cape=False, wings=False, bow_hold=False, breath_z=0.03, robe_safe=False, staff_hold=False):
+def anim_standard_idle(arm_obj, lookup, end_frame=40, heavy=False, cape=False, wings=False, bow_hold=False, bow_side="L", breath_z=0.03, robe_safe=False, staff_hold=False):
     """Idle orgánico @ 30 FPS con pies IK plantados en el suelo (o fallback sin piernas)."""
     act = begin_clean_action(arm_obj, "Idle", BIPED_FPS)
     prev_eulers = {}
     scale = measure_rig_scale(arm_obj, lookup)
-    l_fwd = bow_hold and arm_is_forward_at_rest(arm_obj, lookup, "Arm_L")
+    l_fwd = bow_hold and bow_side == "L" and arm_is_forward_at_rest(arm_obj, lookup, "Arm_L")
+    r_fwd = bow_hold and bow_side == "R" and arm_is_forward_at_rest(arm_obj, lookup, "Arm_R")
     chest_p = 6.0 if heavy else 4.0
     sway_x = (0.030 if heavy else 0.020) * scale
 
@@ -163,15 +173,19 @@ def anim_standard_idle(arm_obj, lookup, end_frame=40, heavy=False, cape=False, w
             pose_bone(arm_obj, lookup, "Arm_R", rx_deg=-10.0 + (b_arms - 0.5) * 5.0, ry_deg=8.0 + sway_lag * 2.0, rz_deg=-sway * 2.0)
             pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-10.0 + (b_head - 0.5) * 4.0)
             pose_bone(arm_obj, lookup, "Hand_R", rx_deg=4.0 + (b_arms - 0.5) * 3.0)
+        elif bow_hold and bow_side == "R":
+            pose_bone(arm_obj, lookup, "Arm_R", rx_deg=(-8.0 if r_fwd else -36.0) + (b_arms - 0.5) * 6.0, ry_deg=8.0 + sway_lag * 2.0, rz_deg=-sway * 2.0)
+            pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=(-4.0 if r_fwd else -12.0) + (b_head - 0.5) * 5.0)
+            pose_bone(arm_obj, lookup, "Hand_R", rx_deg=-4.0 + (b_arms - 0.5) * 4.0)
         else:
             pose_bone(arm_obj, lookup, "Arm_R", rx_deg=(-14.0 if bow_hold else -16.0) + (b_arms - 0.5) * (9.0 if heavy else 7.5), ry_deg=(-6.0 if bow_hold else 10.0) + sway_lag * 3.0, rz_deg=-sway * 2.5)
             pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-20.0 + (b_head - 0.5) * 7.0)
             pose_bone(arm_obj, lookup, "Hand_R", rx_deg=-4.0 + (b_arms - 0.5) * 4.0)
 
         pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=-3.0 - (b_chest - 0.5) * 3.0, rz_deg=4.0)
-        arm_l_rx = (-6.0 if l_fwd else (-44.0 if bow_hold else -12.0)) + (b_arms - 0.5) * 6.0
-        pose_bone(arm_obj, lookup, "Arm_L", rx_deg=arm_l_rx, ry_deg=(6.0 if bow_hold else -9.0) - sway_lag * 3.0, rz_deg=-sway * 2.5)
-        pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(4.0 if bow_hold else -22.0) + (b_head - 0.5) * 6.0)
+        arm_l_rx = (-6.0 if l_fwd else (-44.0 if (bow_hold and bow_side == "L") else -12.0)) + (b_arms - 0.5) * 6.0
+        pose_bone(arm_obj, lookup, "Arm_L", rx_deg=arm_l_rx, ry_deg=(6.0 if (bow_hold and bow_side == "L") else -9.0) - sway_lag * 3.0, rz_deg=-sway * 2.5)
+        pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(4.0 if (bow_hold and bow_side == "L") else -22.0) + (b_head - 0.5) * 6.0)
 
         if cape and "Cape" in lookup:
             pose_bone(arm_obj, lookup, "Cape", rx_deg=8.0 + (b_head - 0.5) * 5.0, ry_deg=-sway_lag * 4.0)
@@ -195,14 +209,14 @@ def anim_standard_idle(arm_obj, lookup, end_frame=40, heavy=False, cape=False, w
     return act
 
 
-def anim_standard_hit(arm_obj, lookup, end_frame=10, cape=False, wings=False, bow_hold=False, robe_safe=False):
+def anim_standard_hit(arm_obj, lookup, end_frame=10, cape=False, wings=False, bow_hold=False, bow_side="L", robe_safe=False):
     """Retroceso limpio @ 30 FPS con brazo protector al frente, capa hacia atrás y pies IK clavados."""
     act = begin_clean_action(arm_obj, "Hit", BIPED_FPS)
     prev_eulers = {}
     scale = measure_rig_scale(arm_obj, lookup)
     has_hips = "Hips" in lookup
 
-    set_biped_guard_pose(arm_obj, lookup, scale=scale, cape=cape, wings=wings, bow_hold=bow_hold)
+    set_biped_guard_pose(arm_obj, lookup, scale=scale, cape=cape, wings=wings, bow_hold=bow_hold, bow_side=bow_side)
     if robe_safe and has_hips:
         pose_bone(arm_obj, lookup, "Hips", rx_deg=1.0, rz_deg=-6.0, loc=(0.0, 0.0, 0.015 * scale))
     key_resolved_bones(arm_obj, lookup, 1, prev_eulers)
@@ -262,7 +276,7 @@ def anim_standard_hit(arm_obj, lookup, end_frame=10, cape=False, wings=False, bo
     )
     key_resolved_bones(arm_obj, lookup, f_rec, prev_eulers)
 
-    set_biped_guard_pose(arm_obj, lookup, scale=scale, cape=cape, wings=wings, bow_hold=bow_hold)
+    set_biped_guard_pose(arm_obj, lookup, scale=scale, cape=cape, wings=wings, bow_hold=bow_hold, bow_side=bow_side)
     if robe_safe and has_hips:
         pose_bone(arm_obj, lookup, "Hips", rx_deg=1.0, rz_deg=-6.0, loc=(0.0, 0.0, 0.015 * scale))
     key_resolved_bones(arm_obj, lookup, end_frame, prev_eulers)

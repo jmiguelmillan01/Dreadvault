@@ -979,16 +979,20 @@ def main():
     print("=== animate_core_characters.py START ===")
     raw_dir = os.path.join(PROJECT_ROOT, "blender", "raw_glb", "characters")
     out_dir = os.path.join(PROJECT_ROOT, "assets", "models", "characters")
-    targets = [
-        ("hero_player", os.path.join(raw_dir, "hero_player.glb"), process_hero_player),
-        ("enemy_skeleton", os.path.join(raw_dir, "enemy_skeleton.glb"), process_enemy_skeleton),
-    ]
-    for name, src_path, fn in targets:
-        arm_obj, mesh_obj = fn(src_path)
-        out_path = os.path.join(out_dir, f"{name}_anim.glb")
-        export_animated_glb(arm_obj, mesh_obj, out_path, def_bones_only=True)
-        tracks = [t.name for t in arm_obj.animation_data.nla_tracks]
-        print(f"[OK] {name}_anim.glb | bones={len(arm_obj.data.bones)} | nla_tracks={tracks}")
+    from animate_sculpted_knight import _animate_sculpted_knight, _prepare_sculpted_mesh
+    hero_src = os.path.join(raw_dir, "hero_player.glb")
+    hero_mesh = _prepare_sculpted_mesh(hero_src)
+    hero_arm = _animate_sculpted_knight(hero_mesh)
+    hero_out = os.path.join(out_dir, "hero_player_anim.glb")
+    export_animated_glb(hero_arm, hero_mesh, hero_out, def_bones_only=True)
+    print(f"[OK] hero_player_anim.glb | bones={len(hero_arm.data.bones)} | nla_tracks={[t.name for t in hero_arm.animation_data.nla_tracks]}")
+
+    from animate_sculpted_enemies import process_sculpted_skeleton
+    skel_src = os.path.join(raw_dir, "enemy_skeleton.glb")
+    skel_arm, skel_mesh = process_sculpted_skeleton(skel_src)
+    skel_out = os.path.join(out_dir, "enemy_skeleton_anim.glb")
+    export_animated_glb(skel_arm, skel_mesh, skel_out, def_bones_only=True)
+    print(f"[OK] enemy_skeleton_anim.glb | bones={len(skel_arm.data.bones)} | nla_tracks={[t.name for t in skel_arm.animation_data.nla_tracks]}")
     print("=== animate_core_characters.py COMPLETE ===")
 
 

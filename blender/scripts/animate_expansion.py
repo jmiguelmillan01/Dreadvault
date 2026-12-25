@@ -2135,11 +2135,13 @@ def export_animated_glb(arm_obj, mesh_obj, out_path, def_bones_only=False):
 def main():
     print("=== animate_expansion.py START ===")
     exported = []
+    from animate_sculpted_enemies import SCULPTED_PROCESSORS
     for name, src_path, out_subdir in ASSETS:
         if not os.path.exists(src_path):
             print(f"[SKIP] Missing source GLB: {src_path}")
             continue
-        arm_obj, mesh_obj = PROCESSORS[name](src_path)
+        fn = SCULPTED_PROCESSORS.get(name, PROCESSORS[name])
+        arm_obj, mesh_obj = fn(src_path)
         out_path = os.path.join(PROJECT_ROOT, "assets", "models", out_subdir, f"{name}_anim.glb")
         export_animated_glb(arm_obj, mesh_obj, out_path, def_bones_only=(out_subdir == "characters"))
         tracks = [t.name for t in arm_obj.animation_data.nla_tracks]

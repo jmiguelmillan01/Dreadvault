@@ -313,8 +313,8 @@ def _ik_walk_foot_sample(phase01, step_len, lift_h, short_step=False):
     return (-step_len * 0.90, lift_h * 0.12, -18.0 * ang_s, 4.0 * ang_s)
 
 
-def _bow_arm_is_forward_at_rest(arm_obj, lookup):
-    b = arm_obj.data.bones.get(lookup.get("Arm_L", ""))
+def _bow_arm_is_forward_at_rest(arm_obj, lookup, key="Arm_L"):
+    b = arm_obj.data.bones.get(lookup.get(key, ""))
     if b is None or b.length < 1e-4:
         return False
     d = (b.tail_local - b.head_local).normalized()
@@ -325,7 +325,7 @@ def _bow_arm_is_forward_at_rest(arm_obj, lookup):
 # 1. WALK — Ciclo en bucle in-place de 30 frames a 30 FPS
 # =============================================================================
 
-def generate_walk_action(arm_obj, lookup, action_name="Walk", heavy=False, short_step=False, bow_hold=False, wings=False, cape=False, sword_guard_arm=False, staff_hold=False, robe_safe=False, push_nla=PUSH_TO_NLA):
+def generate_walk_action(arm_obj, lookup, action_name="Walk", heavy=False, short_step=False, bow_hold=False, bow_side="L", wings=False, cape=False, sword_guard_arm=False, staff_hold=False, robe_safe=False, push_nla=PUSH_TO_NLA):
     """
     Ciclo natural de caminata (30 frames @ 30 FPS):
       - Movimiento vertical (doble rebote por zancada) + desplazamiento lateral de cadera
@@ -419,13 +419,22 @@ def generate_walk_action(arm_obj, lookup, action_name="Walk", heavy=False, short
 
         # Clavículas (`Shoulder`) + Balanceo opuesto de brazos, codos y muñecas (`Hand`)
         if bow_hold:
-            bow_fwd = _bow_arm_is_forward_at_rest(arm_obj, lookup)
-            pose_bone(arm_obj, lookup, "Shoulder_L", rz_deg=-4.0, ry_deg=-4.0)
-            pose_bone(arm_obj, lookup, "Arm_L", rx_deg=(-16.0 if bow_fwd else -52.0) + dbl_bob * 4.0, ry_deg=6.0, rz_deg=torso_ov * 4.0)
-            pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(-4.0 if bow_fwd else 8.0))
-            pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=-arm_ov * 3.0, rz_deg=arm_ov * 5.0)
-            pose_bone(arm_obj, lookup, "Arm_R", rx_deg=-arm_ov * arm_swing * 0.70, ry_deg=8.0 + max(0.0, -arm_ov) * 6.0)
-            pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-24.0 - max(0.0, -arm_ov) * 16.0)
+            if bow_side == "R":
+                bow_fwd = _bow_arm_is_forward_at_rest(arm_obj, lookup, "Arm_R")
+                pose_bone(arm_obj, lookup, "Shoulder_R", rz_deg=4.0, ry_deg=4.0)
+                pose_bone(arm_obj, lookup, "Arm_R", rx_deg=(-16.0 if bow_fwd else -38.0) + dbl_bob * 4.0, ry_deg=8.0, rz_deg=-torso_ov * 4.0)
+                pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=(-4.0 if bow_fwd else -12.0))
+                pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=arm_ov * 3.0, rz_deg=-arm_ov * 5.0)
+                pose_bone(arm_obj, lookup, "Arm_L", rx_deg=arm_ov * arm_swing * 0.70, ry_deg=-8.0 - max(0.0, arm_ov) * 6.0)
+                pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=-24.0 - max(0.0, arm_ov) * 16.0)
+            else:
+                bow_fwd = _bow_arm_is_forward_at_rest(arm_obj, lookup, "Arm_L")
+                pose_bone(arm_obj, lookup, "Shoulder_L", rz_deg=-4.0, ry_deg=-4.0)
+                pose_bone(arm_obj, lookup, "Arm_L", rx_deg=(-16.0 if bow_fwd else -52.0) + dbl_bob * 4.0, ry_deg=6.0, rz_deg=torso_ov * 4.0)
+                pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(-4.0 if bow_fwd else 8.0))
+                pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=-arm_ov * 3.0, rz_deg=arm_ov * 5.0)
+                pose_bone(arm_obj, lookup, "Arm_R", rx_deg=-arm_ov * arm_swing * 0.70, ry_deg=8.0 + max(0.0, -arm_ov) * 6.0)
+                pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-24.0 - max(0.0, -arm_ov) * 16.0)
         elif staff_hold:
             pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=-2.0 - dbl_bob * 2.5, rz_deg=-arm_ov * 6.0)
             pose_bone(arm_obj, lookup, "Arm_L", rx_deg=arm_ov * arm_swing - 10.0, ry_deg=-7.0 - abs(arm_ov) * 5.0)
@@ -468,7 +477,7 @@ def generate_walk_action(arm_obj, lookup, action_name="Walk", heavy=False, short
 # 2. RUN — Ciclo atlético en bucle in-place de 18 frames @ 30 FPS (con fase de vuelo)
 # =============================================================================
 
-def generate_run_action(arm_obj, lookup, action_name="Run", heavy=False, short_step=False, bow_hold=False, wings=False, cape=False, sword_guard_arm=False, staff_hold=False, robe_safe=False, push_nla=PUSH_TO_NLA):
+def generate_run_action(arm_obj, lookup, action_name="Run", heavy=False, short_step=False, bow_hold=False, bow_side="L", wings=False, cape=False, sword_guard_arm=False, staff_hold=False, robe_safe=False, push_nla=PUSH_TO_NLA):
     """
     Ciclo dinámico de carrera (18 frames @ 30 FPS):
       - Cuerpo marcadamente inclinado hacia adelante (~20-26 grados)
@@ -553,13 +562,22 @@ def generate_run_action(arm_obj, lookup, action_name="Run", heavy=False, short_s
             pose_bone(arm_obj, lookup, "Shin_R", rx_deg=rs)
 
         if bow_hold:
-            bow_fwd = _bow_arm_is_forward_at_rest(arm_obj, lookup)
-            pose_bone(arm_obj, lookup, "Shoulder_L", rz_deg=-6.0)
-            pose_bone(arm_obj, lookup, "Arm_L", rx_deg=(-26.0 if bow_fwd else -58.0) - ap * 6.0, ry_deg=6.0, rz_deg=hrz * 0.5)
-            pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(-4.0 if bow_fwd else 6.0))
-            pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=-abs(ap) * 4.0, rz_deg=-ap * 8.0)
-            pose_bone(arm_obj, lookup, "Arm_R", rx_deg=-ap * arm_amp * 0.65, ry_deg=12.0)
-            pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-54.0 - max(0.0, ap) * 20.0)
+            if bow_side == "R":
+                bow_fwd = _bow_arm_is_forward_at_rest(arm_obj, lookup, "Arm_R")
+                pose_bone(arm_obj, lookup, "Shoulder_R", rz_deg=6.0)
+                pose_bone(arm_obj, lookup, "Arm_R", rx_deg=(-24.0 if bow_fwd else -46.0) + ap * 6.0, ry_deg=8.0, rz_deg=-hrz * 0.5)
+                pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=(-4.0 if bow_fwd else -10.0))
+                pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=abs(ap) * 4.0, rz_deg=ap * 8.0)
+                pose_bone(arm_obj, lookup, "Arm_L", rx_deg=-ap * arm_amp * 0.65, ry_deg=-12.0)
+                pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=-54.0 - max(0.0, -ap) * 20.0)
+            else:
+                bow_fwd = _bow_arm_is_forward_at_rest(arm_obj, lookup, "Arm_L")
+                pose_bone(arm_obj, lookup, "Shoulder_L", rz_deg=-6.0)
+                pose_bone(arm_obj, lookup, "Arm_L", rx_deg=(-26.0 if bow_fwd else -58.0) - ap * 6.0, ry_deg=6.0, rz_deg=hrz * 0.5)
+                pose_bone(arm_obj, lookup, "Forearm_L", rx_deg=(-4.0 if bow_fwd else 6.0))
+                pose_bone(arm_obj, lookup, "Shoulder_R", ry_deg=-abs(ap) * 4.0, rz_deg=-ap * 8.0)
+                pose_bone(arm_obj, lookup, "Arm_R", rx_deg=-ap * arm_amp * 0.65, ry_deg=12.0)
+                pose_bone(arm_obj, lookup, "Forearm_R", rx_deg=-54.0 - max(0.0, ap) * 20.0)
         elif staff_hold:
             pose_bone(arm_obj, lookup, "Shoulder_L", ry_deg=-4.0 - abs(ap) * 3.0, rz_deg=ap * 10.0)
             pose_bone(arm_obj, lookup, "Arm_L", rx_deg=-ap * arm_amp - 8.0, ry_deg=-10.0 - abs(ap) * 8.0)

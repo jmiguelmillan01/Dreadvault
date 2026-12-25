@@ -80,6 +80,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _spawn_knight_showcase() -> void:
 	if knight_anchor == null:
 		return
+	if _knight_inst != null and is_instance_valid(_knight_inst):
+		knight_anchor.remove_child(_knight_inst)
+		_knight_inst.queue_free()
+		_knight_inst = null
 	var hero_path: String = "res://assets/models/characters/hero_player_anim.glb"
 	if not ResourceLoader.exists(hero_path):
 		return
@@ -97,26 +101,6 @@ func _spawn_knight_showcase() -> void:
 			ap.play("Idle")
 		elif ap.get_animation_list().size() > 0:
 			ap.play(ap.get_animation_list()[0])
-
-	var skel: Skeleton3D = _knight_inst.find_child("Skeleton3D", true, false) as Skeleton3D
-	if skel != null:
-		var sock_bone: String = ""
-		for candidate: String in ["Weapon_R", "Hand_R", "Hand.R"]:
-			if skel.find_bone(candidate) != -1:
-				sock_bone = candidate
-				break
-		if not sock_bone.is_empty():
-			var sock: BoneAttachment3D = BoneAttachment3D.new()
-			sock.bone_name = sock_bone
-			skel.add_child(sock)
-			var w: Dictionary = GameManager.get_equipped_weapon()
-			var model_path: String = str(w.get("model", "res://assets/models/weapons/sword_iron.glb"))
-			if not ResourceLoader.exists(model_path):
-				model_path = str(w.get("fallback_model", "res://assets/models/weapons/sword_iron.glb"))
-			if ResourceLoader.exists(model_path):
-				var sw_ps: PackedScene = load(model_path) as PackedScene
-				if sw_ps != null:
-					sock.add_child(sw_ps.instantiate())
 
 
 func _build_menu_ui() -> void:
