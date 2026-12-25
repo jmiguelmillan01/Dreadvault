@@ -31,6 +31,7 @@ var _shield_aura: MeshInstance3D = null
 var _facing_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
 var _use_mouse_aim: bool = true
 var _mouse_idle_timer: float = 0.0
+var _combat_aim_timer: float = 0.0
 
 var _is_attacking: bool = false
 var _attack_in_windup: bool = false
@@ -131,7 +132,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
+	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		_use_mouse_aim = true
 		_mouse_idle_timer = 0.0
 
@@ -545,14 +546,17 @@ func _update_procedural_motion(move_input: Vector3, delta: float) -> void:
 			pass
 		elif skeletal_speed > 0.55 and move_input.length_squared() > 0.01:
 			_action_pose_timer = 0.0
-			var use_run: bool = _anim_player.has_animation("Run") and skeletal_speed > 3.25
+			var local_vel_anim: Vector3 = visual_root.global_transform.basis.inverse() * velocity
+			var moving_backward: bool = GameManager.control_mode != GameManager.CONTROL_MODE_HADES and local_vel_anim.z > 0.35 * maxf(GameManager.move_speed, 0.1)
+			var use_run: bool = _anim_player.has_animation("Run") and skeletal_speed > 3.25 and not moving_backward
 			var clip_len: float = 0.567 if use_run else 0.967
 			var stride_speed_scale: float = 1.0
 			if use_run:
 				stride_speed_scale = clampf(skeletal_speed / 3.95, 0.78, 1.85)
 				_play_skeletal_anim("Run", 0.11, stride_speed_scale)
 			else:
-				stride_speed_scale = clampf(skeletal_speed / 1.32, 0.75, 2.15)
+				var walk_div: float = 1.50 if moving_backward else 1.32
+				stride_speed_scale = clampf(skeletal_speed / walk_div, 0.75, 2.05)
 				_play_skeletal_anim("Walk", 0.11, stride_speed_scale)
 			# Sync footsteps & subtle lateral weight directly to ground contact without lifting feet off floor
 			var stride_rate: float = (TAU / maxf(clip_len / stride_speed_scale, 0.22))
@@ -650,8 +654,8 @@ func _update_procedural_motion(move_input: Vector3, delta: float) -> void:
 
 func _update_timers(delta: float) -> void:
 	_mouse_idle_timer += delta
-	if _mouse_idle_timer > 2.5:
-		_use_mouse_aim = false
+	if _combat_aim_timer > 0.0:
+		_combat_aim_timer = maxf(_combat_aim_timer - delta, 0.0)
 
 	if _turn_dust_cooldown > 0.0:
 		_turn_dust_cooldown = maxf(_turn_dust_cooldown - delta, 0.0)
@@ -709,20 +713,34 @@ func _get_camera_relative_input() -> Vector3:
 		return Vector3.ZERO
 
 	var cam: Camera3D = get_viewport().get_camera_3d()
+	if GameManager.control_mode == GameManager.CONTROL_MODE_CURSOR_DIRECT:
+		var cursor_fwd: Vector3 = Vector3.ZERO
+		if _use_mouse_aim:
+			cursor_fwd = _get_mouse_aim_direction()
+			if cursor_fwd.length_squared() < 0.001:
+				cursor_fwd = Vector3(_facing_dir.x, 0.0, _facing_dir.z)
+		if cursor_fwd.length_squared() < 0.001 and cam != null:
+			cursor_fwd = -cam.global_transform.basis.z
+			cursor_fwd.y = 0.0
+		if cursor_fwd.length_squared() < 0.001:
+			cursor_fwd = Vector3(0.0, 0.0, -1.0)
+		cursor_fwd = cursor_fwd.normalized()
+		var cursor_right: Vector3 = cursor_fwd.cross(Vector3.UP).normalized()
+		return ((cursor_right * raw_x) + (cursor_fwd * -raw_y)).normalized()
+
 	if cam == null:
 		return Vector3(raw_x, 0.0, raw_y).normalized()
 
 	var cam_basis: Basis = cam.global_transform.basis
-	var forward: Vector3 = -cam_basis.z
-	forward.y = 0.0
-	forward = forward.normalized()
+	var cam_fwd: Vector3 = -cam_basis.z
+	cam_fwd.y = 0.0
+	cam_fwd = cam_fwd.normalized()
 
-	var right: Vector3 = cam_basis.x
-	right.y = 0.0
-	right = right.normalized()
+	var cam_right: Vector3 = cam_basis.x
+	cam_right.y = 0.0
+	cam_right = cam_right.normalized()
 
-	var move_dir: Vector3 = (right * raw_x) + (forward * -raw_y)
-	return move_dir.normalized()
+	return ((cam_right * raw_x) + (cam_fwd * -raw_y)).normalized()
 
 
 func _update_aiming(move_input: Vector3, delta: float) -> void:
@@ -730,12 +748,25 @@ func _update_aiming(move_input: Vector3, delta: float) -> void:
 
 	if _is_dashing:
 		desired_dir = _dash_dir
-	elif _use_mouse_aim:
-		var mouse_dir: Vector3 = _get_mouse_aim_direction()
-		if mouse_dir.length_squared() > 0.001:
-			desired_dir = mouse_dir
-	elif move_input.length_squared() > 0.001:
-		desired_dir = move_input
+	elif GameManager.control_mode == GameManager.CONTROL_MODE_HADES:
+		if _is_attacking or _combat_aim_timer > 0.0:
+			if _use_mouse_aim:
+				var atk_mouse_dir: Vector3 = _get_mouse_aim_direction()
+				if atk_mouse_dir.length_squared() > 0.001:
+					desired_dir = atk_mouse_dir
+		elif move_input.length_squared() > 0.001:
+			desired_dir = move_input
+		elif _use_mouse_aim:
+			var idle_mouse_dir: Vector3 = _get_mouse_aim_direction()
+			if idle_mouse_dir.length_squared() > 0.001:
+				desired_dir = idle_mouse_dir
+	else:
+		if _use_mouse_aim:
+			var mouse_dir: Vector3 = _get_mouse_aim_direction()
+			if mouse_dir.length_squared() > 0.001:
+				desired_dir = mouse_dir
+		elif move_input.length_squared() > 0.001:
+			desired_dir = move_input
 
 	_facing_dir = desired_dir.normalized()
 	var target_yaw: float = atan2(-_facing_dir.x, -_facing_dir.z)
@@ -755,7 +786,7 @@ func _get_mouse_aim_direction() -> Vector3:
 		return Vector3.ZERO
 	var to_cursor: Vector3 = (hit_point as Vector3) - global_position
 	to_cursor.y = 0.0
-	if to_cursor.length_squared() < 0.01:
+	if to_cursor.length_squared() < 0.04:
 		return Vector3.ZERO
 	return to_cursor.normalized()
 
@@ -801,6 +832,7 @@ func _start_attack() -> void:
 	# 3-hit combo: 0 Forehand Cleave -> 1 Agile Backhand -> 2 Heavy Spinning Finisher!
 	_combo_step = (_combo_step + 1) % 3
 	_combo_reset_timer = 0.96
+	_combat_aim_timer = 0.42
 
 	if _use_mouse_aim:
 		var mouse_dir: Vector3 = _get_mouse_aim_direction()
@@ -862,6 +894,7 @@ func _release_attack_strike() -> void:
 		if mouse_dir.length_squared() > 0.001:
 			_facing_dir = mouse_dir
 			visual_root.rotation.y = atan2(-_facing_dir.x, -_facing_dir.z)
+	_combat_aim_timer = maxf(_combat_aim_timer, 0.34)
 
 	var slash_mult: float = float(feel.get("slash", 1.0))
 	var rng: float = GameManager.attack_range_mult * (1.24 if is_finisher else 1.0) * lerpf(1.0, slash_mult, 0.45)
@@ -1114,6 +1147,20 @@ func _end_dash() -> void:
 
 
 func get_camera_look_offset() -> Vector3:
+	if GameManager.control_mode == GameManager.CONTROL_MODE_HADES:
+		if _is_attacking or _combat_aim_timer > 0.0:
+			var cmd: Vector3 = _get_mouse_aim_direction()
+			if cmd.length_squared() > 0.01:
+				return cmd
+		var hv_h: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+		if hv_h.length() > 0.5:
+			return (hv_h / maxf(GameManager.move_speed, 1.0)).limit_length(0.85)
+		if _use_mouse_aim:
+			var id_md: Vector3 = _get_mouse_aim_direction()
+			if id_md.length_squared() > 0.01:
+				return id_md * 0.65
+		return _facing_dir * 0.45
+
 	if _use_mouse_aim:
 		var md: Vector3 = _get_mouse_aim_direction()
 		if md.length_squared() > 0.01:
@@ -1250,6 +1297,12 @@ func _throw_fire_bomb() -> void:
 	var parent_n: Node = get_parent()
 	if parent_n == null:
 		return
+	_combat_aim_timer = 0.35
+	if _use_mouse_aim:
+		var md: Vector3 = _get_mouse_aim_direction()
+		if md.length_squared() > 0.001:
+			_facing_dir = md
+			visual_root.rotation.y = atan2(-_facing_dir.x, -_facing_dir.z)
 	play_interact_anim()
 	GameManager.play_sfx("swing_heavy", 0.08)
 	var target_pos: Vector3 = global_position + _facing_dir * 3.1

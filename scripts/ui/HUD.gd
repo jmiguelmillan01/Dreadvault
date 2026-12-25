@@ -69,6 +69,19 @@ var _act_retry_box: HBoxContainer = null
 var _camera_pill_panel: PanelContainer = null
 var _camera_view_btn: Button = null
 var _camera_badge_tween: Tween = null
+var _bottom_right_dock: VBoxContainer = null
+var _control_pill_panel: PanelContainer = null
+var _control_mode_btn: Button = null
+var _control_badge_tween: Tween = null
+var _pause_hud_btn: Button = null
+var _pause_overlay: ColorRect = null
+var _pause_summary_lbl: Label = null
+var _pause_mode_btns: Array[Button] = []
+var _pause_mode_desc_lbl: Label = null
+var _pause_cam_btn: Button = null
+var _pause_rot_btn: Button = null
+var _pause_vol_lbl: Label = null
+var _pause_mute_btn: Button = null
 
 
 func _ready() -> void:
@@ -104,9 +117,12 @@ func _ready() -> void:
 	GameManager.boss_defeated.connect(_on_boss_defeated)
 	GameManager.screen_flash_requested.connect(_on_screen_flash)
 	GameManager.camera_view_changed.connect(_on_camera_view_changed)
+	GameManager.control_mode_changed.connect(_on_control_mode_changed)
+	GameManager.master_volume_changed.connect(_on_master_volume_changed)
 
 	_build_campaign_hud_widgets()
 	_on_camera_view_changed(GameManager.camera_view_index, GameManager.get_camera_view_name(), GameManager.camera_yaw_step, GameManager.camera_zoom_factor)
+	_on_control_mode_changed(GameManager.control_mode, GameManager.get_control_mode_name())
 	_refresh_stats()
 	hp_bar.value = _target_hp
 	_on_room_changed(GameManager.current_room_depth)
@@ -170,8 +186,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pick_option(_current_options[2]["id"] as String)
 		elif kev.keycode == KEY_ESCAPE and _is_shrine_modal:
 			_on_cancel_shrine()
-	elif (game_over_overlay.visible or victory_overlay.visible) and kev.keycode == KEY_R:
-		_on_restart_pressed()
+		return
+
+	if game_over_overlay.visible or victory_overlay.visible:
+		if kev.keycode == KEY_R:
+			_on_restart_pressed()
+		return
+
+	if _pause_overlay != null and _pause_overlay.visible:
+		if kev.keycode == KEY_ESCAPE:
+			_close_pause_menu()
+		elif kev.keycode == KEY_M:
+			GameManager.cycle_control_mode(false)
+		return
+
+	if kev.keycode == KEY_ESCAPE:
+		_open_pause_menu()
 
 
 func _refresh_stats() -> void:
@@ -574,6 +604,8 @@ func _on_endless_pressed() -> void:
 
 
 func _on_restart_pressed() -> void:
+	if _pause_overlay != null:
+		_pause_overlay.visible = false
 	game_over_overlay.visible = false
 	victory_overlay.visible = false
 	upgrade_overlay.visible = false
@@ -584,6 +616,8 @@ func _on_restart_pressed() -> void:
 
 
 func _on_run_restarted() -> void:
+	if _pause_overlay != null:
+		_pause_overlay.visible = false
 	game_over_overlay.visible = false
 	victory_overlay.visible = false
 	upgrade_overlay.visible = false
@@ -668,6 +702,25 @@ func _build_campaign_hud_widgets() -> void:
 	_act_retry_box.add_theme_constant_override("separation", 8)
 	go_vbox.add_child(_act_retry_box)
 
+	var go_menu_btn: Button = Button.new()
+	go_menu_btn.text = "MENÚ DE INICIO"
+	go_menu_btn.custom_minimum_size = Vector2(200, 34)
+	go_menu_btn.focus_mode = Control.FOCUS_NONE
+	go_menu_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(go_menu_btn, Color(0.74, 0.64, 0.44, 1.0), false, false)
+	go_menu_btn.pressed.connect(_go_to_start_menu)
+	go_vbox.add_child(go_menu_btn)
+
+	var vic_row: HBoxContainer = $VictoryOverlay/CenterBox/Panel/VBox/ButtonsRow
+	var vic_menu_btn: Button = Button.new()
+	vic_menu_btn.text = "MENÚ DE INICIO"
+	vic_menu_btn.custom_minimum_size = Vector2(160, 36)
+	vic_menu_btn.focus_mode = Control.FOCUS_NONE
+	vic_menu_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(vic_menu_btn, Color(0.74, 0.64, 0.44, 1.0), false, false)
+	vic_menu_btn.pressed.connect(_go_to_start_menu)
+	vic_row.add_child(vic_menu_btn)
+
 	_build_camera_hud_bar()
 
 
@@ -675,9 +728,60 @@ func _build_camera_hud_bar() -> void:
 	var margin_root: MarginContainer = $MarginContainer
 	if margin_root == null:
 		return
+
+	_bottom_right_dock = VBoxContainer.new()
+	_bottom_right_dock.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_bottom_right_dock.size_flags_vertical = Control.SIZE_SHRINK_END
+	_bottom_right_dock.alignment = BoxContainer.ALIGNMENT_END
+	_bottom_right_dock.add_theme_constant_override("separation", 6)
+	_bottom_right_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin_root.add_child(_bottom_right_dock)
+
+	_control_pill_panel = PanelContainer.new()
+	_control_pill_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_control_pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cp_st: StyleBoxFlat = StyleBoxFlat.new()
+	cp_st.bg_color = Color(0.06, 0.055, 0.085, 0.86)
+	cp_st.border_color = Color(0.54, 0.44, 0.28, 0.72)
+	cp_st.set_border_width_all(1)
+	cp_st.set_corner_radius_all(8)
+	cp_st.content_margin_left = 6.0
+	cp_st.content_margin_right = 6.0
+	cp_st.content_margin_top = 4.0
+	cp_st.content_margin_bottom = 4.0
+	_control_pill_panel.add_theme_stylebox_override("panel", cp_st)
+	_bottom_right_dock.add_child(_control_pill_panel)
+
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 6)
+	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_control_pill_panel.add_child(top_hb)
+
+	_control_mode_btn = Button.new()
+	_control_mode_btn.text = "Control: Estilo Hades [M]"
+	_control_mode_btn.tooltip_text = "Cambiar modo de movimiento [M] (Hades / Twin-Stick / Cursor Directo)"
+	_control_mode_btn.custom_minimum_size = Vector2(198, 26)
+	_control_mode_btn.focus_mode = Control.FOCUS_NONE
+	_control_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(_control_mode_btn, Color(0.46, 0.82, 0.96, 1.0), false, false)
+	_control_mode_btn.pressed.connect(func() -> void:
+		if not get_tree().paused and not GameManager.is_game_over:
+			GameManager.cycle_control_mode(true)
+	)
+	top_hb.add_child(_control_mode_btn)
+
+	_pause_hud_btn = Button.new()
+	_pause_hud_btn.text = "Menú [ESC]"
+	_pause_hud_btn.tooltip_text = "Abrir menú de pausa [ESC]"
+	_pause_hud_btn.custom_minimum_size = Vector2(88, 26)
+	_pause_hud_btn.focus_mode = Control.FOCUS_NONE
+	_pause_hud_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(_pause_hud_btn, Color(0.92, 0.76, 0.42, 1.0), false, false)
+	_pause_hud_btn.pressed.connect(toggle_pause_menu)
+	top_hb.add_child(_pause_hud_btn)
+
 	_camera_pill_panel = PanelContainer.new()
 	_camera_pill_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_camera_pill_panel.size_flags_vertical = Control.SIZE_SHRINK_END
 	_camera_pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel_st: StyleBoxFlat = StyleBoxFlat.new()
 	panel_st.bg_color = Color(0.06, 0.055, 0.085, 0.86)
@@ -689,7 +793,7 @@ func _build_camera_hud_bar() -> void:
 	panel_st.content_margin_top = 4.0
 	panel_st.content_margin_bottom = 4.0
 	_camera_pill_panel.add_theme_stylebox_override("panel", panel_st)
-	margin_root.add_child(_camera_pill_panel)
+	_bottom_right_dock.add_child(_camera_pill_panel)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 4)
@@ -737,17 +841,321 @@ func _build_camera_hud_bar() -> void:
 
 
 func _on_camera_view_changed(_view_index: int, view_name: String, yaw_step: int, zoom_factor: float) -> void:
-	if _camera_view_btn == null:
-		return
-	var angle_deg: int = posmod(yaw_step, 4) * 90
-	var zoom_txt: String = "" if is_equal_approx(zoom_factor, 1.0) else " • %d%%" % int(roundf((1.0 / zoom_factor) * 100.0))
-	_camera_view_btn.text = "%s [V] • %d°%s" % [view_name, angle_deg, zoom_txt]
+	if _camera_view_btn != null:
+		var angle_deg: int = posmod(yaw_step, 4) * 90
+		var zoom_txt: String = "" if is_equal_approx(zoom_factor, 1.0) else " • %d%%" % int(roundf((1.0 / zoom_factor) * 100.0))
+		_camera_view_btn.text = "%s [V] • %d°%s" % [view_name, angle_deg, zoom_txt]
 	if _camera_pill_panel != null:
 		if _camera_badge_tween != null and _camera_badge_tween.is_running():
 			_camera_badge_tween.kill()
 		_camera_pill_panel.modulate = Color(1.18, 1.12, 0.96, 1.0)
 		_camera_badge_tween = create_tween()
+		_camera_badge_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_camera_badge_tween.tween_property(_camera_pill_panel, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_refresh_pause_overlay()
+
+
+func _on_control_mode_changed(_mode_index: int, mode_name: String) -> void:
+	if _control_mode_btn != null:
+		_control_mode_btn.text = "Control: %s [M]" % mode_name
+	if _control_pill_panel != null:
+		if _control_badge_tween != null and _control_badge_tween.is_running():
+			_control_badge_tween.kill()
+		_control_pill_panel.modulate = Color(1.16, 1.18, 1.28, 1.0)
+		_control_badge_tween = create_tween()
+		_control_badge_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_control_badge_tween.tween_property(_control_pill_panel, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_refresh_pause_overlay()
+
+
+func _on_master_volume_changed(_pct: int) -> void:
+	_refresh_pause_overlay()
+
+
+func toggle_pause_menu() -> void:
+	if _shop_overlay != null and _shop_overlay.visible:
+		return
+	if upgrade_overlay.visible or game_over_overlay.visible or victory_overlay.visible:
+		return
+	if _pause_overlay != null and _pause_overlay.visible:
+		_close_pause_menu()
+	else:
+		_open_pause_menu()
+
+
+func _open_pause_menu() -> void:
+	if _pause_overlay == null:
+		_create_pause_overlay()
+	_refresh_pause_overlay()
+	_pause_overlay.visible = true
+	Engine.time_scale = 1.0
+	get_tree().paused = true
+	GameManager._set_ambient_ducked(true)
+
+
+func _close_pause_menu() -> void:
+	if _pause_overlay != null:
+		_pause_overlay.visible = false
+	get_tree().paused = false
+	GameManager._set_ambient_ducked(false)
+
+
+func _go_to_start_menu() -> void:
+	_close_pause_menu()
+	game_over_overlay.visible = false
+	victory_overlay.visible = false
+	upgrade_overlay.visible = false
+	if _shop_overlay != null:
+		_shop_overlay.visible = false
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	GameManager._set_ambient_ducked(false)
+	GameManager.set_ambient_mode("crypt")
+	get_tree().change_scene_to_file("res://scenes/ui/StartMenu.tscn")
+
+
+func _create_pause_overlay() -> void:
+	_pause_overlay = ColorRect.new()
+	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.color = Color(0.02, 0.016, 0.032, 0.84)
+	_pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_pause_overlay)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(640, 500)
+	var pstyle: StyleBoxFlat = StyleBoxFlat.new()
+	pstyle.bg_color = Color(0.075, 0.065, 0.10, 0.97)
+	pstyle.border_color = Color(0.76, 0.58, 0.28, 0.95)
+	pstyle.set_border_width_all(2)
+	pstyle.set_corner_radius_all(10)
+	pstyle.set_content_margin_all(24)
+	panel.add_theme_stylebox_override("panel", pstyle)
+	center.add_child(panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+
+	var title: Label = Label.new()
+	title.text = "MENÚ DEL JUEGO — PAUSA"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", Color(0.96, 0.82, 0.44, 1.0))
+	vb.add_child(title)
+
+	_pause_summary_lbl = Label.new()
+	_pause_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_summary_lbl.add_theme_font_size_override("font_size", 13)
+	_pause_summary_lbl.add_theme_color_override("font_color", Color(0.80, 0.78, 0.74, 1.0))
+	vb.add_child(_pause_summary_lbl)
+
+	var sep1: HSeparator = HSeparator.new()
+	vb.add_child(sep1)
+
+	var mode_hdr: Label = Label.new()
+	mode_hdr.text = "MODO DE MOVIMIENTO [M]"
+	mode_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mode_hdr.add_theme_font_size_override("font_size", 14)
+	mode_hdr.add_theme_color_override("font_color", Color(0.46, 0.86, 0.98, 1.0))
+	vb.add_child(mode_hdr)
+
+	var mode_row: HBoxContainer = HBoxContainer.new()
+	mode_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	mode_row.add_theme_constant_override("separation", 10)
+	vb.add_child(mode_row)
+
+	_pause_mode_btns.clear()
+	for i: int in range(GameManager.CONTROL_MODE_NAMES.size()):
+		var m_idx: int = i
+		var mb: Button = Button.new()
+		mb.text = GameManager.CONTROL_MODE_NAMES[i]
+		mb.custom_minimum_size = Vector2(174, 34)
+		mb.focus_mode = Control.FOCUS_NONE
+		mb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		mb.pressed.connect(func() -> void:
+			GameManager.set_control_mode(m_idx, false)
+		)
+		mode_row.add_child(mb)
+		_pause_mode_btns.append(mb)
+
+	_pause_mode_desc_lbl = Label.new()
+	_pause_mode_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_mode_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_mode_desc_lbl.custom_minimum_size = Vector2(560, 34)
+	_pause_mode_desc_lbl.add_theme_font_size_override("font_size", 12)
+	_pause_mode_desc_lbl.add_theme_color_override("font_color", Color(0.86, 0.84, 0.78, 1.0))
+	vb.add_child(_pause_mode_desc_lbl)
+
+	var sep2: HSeparator = HSeparator.new()
+	vb.add_child(sep2)
+
+	var opt_hdr: Label = Label.new()
+	opt_hdr.text = "CÁMARA Y AUDIO"
+	opt_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	opt_hdr.add_theme_font_size_override("font_size", 14)
+	opt_hdr.add_theme_color_override("font_color", Color(0.92, 0.76, 0.42, 1.0))
+	vb.add_child(opt_hdr)
+
+	var cam_row: HBoxContainer = HBoxContainer.new()
+	cam_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cam_row.add_theme_constant_override("separation", 8)
+	vb.add_child(cam_row)
+
+	_pause_cam_btn = Button.new()
+	_pause_cam_btn.custom_minimum_size = Vector2(210, 32)
+	_pause_cam_btn.focus_mode = Control.FOCUS_NONE
+	_pause_cam_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(_pause_cam_btn, Color(0.92, 0.76, 0.42, 1.0), false, false)
+	_pause_cam_btn.pressed.connect(func() -> void:
+		GameManager.camera_cycle_requested.emit()
+	)
+	cam_row.add_child(_pause_cam_btn)
+
+	_pause_rot_btn = Button.new()
+	_pause_rot_btn.custom_minimum_size = Vector2(150, 32)
+	_pause_rot_btn.focus_mode = Control.FOCUS_NONE
+	_pause_rot_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(_pause_rot_btn, Color(0.76, 0.64, 0.42, 1.0), false, false)
+	_pause_rot_btn.pressed.connect(func() -> void:
+		GameManager.camera_rotate_requested.emit(1)
+	)
+	cam_row.add_child(_pause_rot_btn)
+
+	var vol_row: HBoxContainer = HBoxContainer.new()
+	vol_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vol_row.add_theme_constant_override("separation", 8)
+	vb.add_child(vol_row)
+
+	var vol_down: Button = Button.new()
+	vol_down.text = "Vol -"
+	vol_down.custom_minimum_size = Vector2(72, 30)
+	vol_down.focus_mode = Control.FOCUS_NONE
+	vol_down.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(vol_down, Color(0.72, 0.70, 0.80, 1.0), false, false)
+	vol_down.pressed.connect(func() -> void:
+		GameManager.set_master_volume_percent(GameManager.master_volume_percent - 10)
+	)
+	vol_row.add_child(vol_down)
+
+	_pause_vol_lbl = Label.new()
+	_pause_vol_lbl.custom_minimum_size = Vector2(126, 28)
+	_pause_vol_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_vol_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pause_vol_lbl.add_theme_font_size_override("font_size", 13)
+	vol_row.add_child(_pause_vol_lbl)
+
+	var vol_up: Button = Button.new()
+	vol_up.text = "Vol +"
+	vol_up.custom_minimum_size = Vector2(72, 30)
+	vol_up.focus_mode = Control.FOCUS_NONE
+	vol_up.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(vol_up, Color(0.72, 0.70, 0.80, 1.0), false, false)
+	vol_up.pressed.connect(func() -> void:
+		GameManager.set_master_volume_percent(GameManager.master_volume_percent + 10)
+	)
+	vol_row.add_child(vol_up)
+
+	_pause_mute_btn = Button.new()
+	_pause_mute_btn.custom_minimum_size = Vector2(96, 30)
+	_pause_mute_btn.focus_mode = Control.FOCUS_NONE
+	_pause_mute_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(_pause_mute_btn, Color(0.88, 0.44, 0.40, 1.0), false, false)
+	_pause_mute_btn.pressed.connect(func() -> void:
+		GameManager.set_master_volume_percent(100 if GameManager.master_volume_percent <= 0 else 0)
+	)
+	vol_row.add_child(_pause_mute_btn)
+
+	var sep3: HSeparator = HSeparator.new()
+	vb.add_child(sep3)
+
+	var controls_lbl: Label = Label.new()
+	controls_lbl.text = "WASD: Mover  •  Clic/J: Atacar  •  Espacio: Dash  •  Q: Frasco  •  F/Der: Bomba  •  M: Control  •  V/Z/X: Vista"
+	controls_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls_lbl.add_theme_font_size_override("font_size", 11)
+	controls_lbl.add_theme_color_override("font_color", Color(0.70, 0.66, 0.60, 1.0))
+	vb.add_child(controls_lbl)
+
+	var resume_btn: Button = Button.new()
+	resume_btn.text = "REANUDAR PARTIDA [ESC]"
+	resume_btn.custom_minimum_size = Vector2(360, 40)
+	resume_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	resume_btn.focus_mode = Control.FOCUS_NONE
+	resume_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(resume_btn, Color(0.96, 0.78, 0.34, 1.0), false, true)
+	resume_btn.pressed.connect(_close_pause_menu)
+	vb.add_child(resume_btn)
+
+	var act_row: HBoxContainer = HBoxContainer.new()
+	act_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	act_row.add_theme_constant_override("separation", 10)
+	vb.add_child(act_row)
+
+	var restart_btn: Button = Button.new()
+	restart_btn.text = "Reiniciar (Piso 1)"
+	restart_btn.custom_minimum_size = Vector2(160, 34)
+	restart_btn.focus_mode = Control.FOCUS_NONE
+	restart_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(restart_btn, Color(0.86, 0.36, 0.32, 1.0), false, false)
+	restart_btn.pressed.connect(func() -> void:
+		_close_pause_menu()
+		_on_restart_pressed()
+	)
+	act_row.add_child(restart_btn)
+
+	var main_menu_btn: Button = Button.new()
+	main_menu_btn.text = "Menú de Inicio"
+	main_menu_btn.custom_minimum_size = Vector2(160, 34)
+	main_menu_btn.focus_mode = Control.FOCUS_NONE
+	main_menu_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(main_menu_btn, Color(0.46, 0.80, 0.96, 1.0), false, false)
+	main_menu_btn.pressed.connect(_go_to_start_menu)
+	act_row.add_child(main_menu_btn)
+
+	var quit_btn: Button = Button.new()
+	quit_btn.text = "Salir"
+	quit_btn.custom_minimum_size = Vector2(110, 34)
+	quit_btn.focus_mode = Control.FOCUS_NONE
+	quit_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(quit_btn, Color(0.58, 0.30, 0.34, 1.0), false, false)
+	quit_btn.pressed.connect(func() -> void:
+		get_tree().quit()
+	)
+	act_row.add_child(quit_btn)
+
+
+func _refresh_pause_overlay() -> void:
+	if _pause_overlay == null:
+		return
+	if _pause_summary_lbl != null:
+		var w: Dictionary = GameManager.get_equipped_weapon()
+		_pause_summary_lbl.text = "Piso %d  •  Oro: %d  •  Reliquias: %d/%d  •  %s" % [
+			GameManager.current_room_depth,
+			GameManager.gold,
+			GameManager.active_relics.size(),
+			GameManager.MAX_RELIC_SLOTS,
+			str(w.get("title", "Espada del Vigía")),
+		]
+	for i: int in range(_pause_mode_btns.size()):
+		var active: bool = (i == GameManager.control_mode)
+		var btn: Button = _pause_mode_btns[i]
+		var prefix: String = "◆ " if active else ""
+		btn.text = prefix + GameManager.CONTROL_MODE_NAMES[i]
+		_style_shop_btn(btn, Color(0.96, 0.80, 0.34, 1.0) if active else Color(0.46, 0.80, 0.94, 1.0), false, active)
+	if _pause_mode_desc_lbl != null:
+		_pause_mode_desc_lbl.text = GameManager.get_control_mode_desc()
+	if _pause_cam_btn != null:
+		_pause_cam_btn.text = "Vista: %s [V]" % GameManager.get_camera_view_name()
+	if _pause_rot_btn != null:
+		_pause_rot_btn.text = "Giro Cámara: %d°" % (posmod(GameManager.camera_yaw_step, 4) * 90)
+	if _pause_vol_lbl != null:
+		_pause_vol_lbl.text = "Volumen: %d%%" % GameManager.master_volume_percent
+	if _pause_mute_btn != null:
+		_pause_mute_btn.text = "Activar" if GameManager.master_volume_percent <= 0 else "Silenciar"
 
 
 func _refresh_act_retry_buttons() -> void:

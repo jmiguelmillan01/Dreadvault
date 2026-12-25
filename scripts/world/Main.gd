@@ -48,6 +48,8 @@ var _smoothed_clear_dist: float = 17.10
 
 
 func _ready() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
 	_view_idx = clampi(GameManager.camera_view_index, 0, CAMERA_PRESETS.size() - 1)
 	_yaw_step = GameManager.camera_yaw_step
 	_zoom_factor = clampf(GameManager.camera_zoom_factor, MIN_CAMERA_ZOOM, MAX_CAMERA_ZOOM)
@@ -81,6 +83,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rotate_camera_step(-1)
 	elif event.is_action_pressed("camera_rotate_right", false, true):
 		_rotate_camera_step(1)
+	elif event.is_action_pressed("control_mode_next", false, true):
+		GameManager.cycle_control_mode(true)
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:

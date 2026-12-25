@@ -29,6 +29,8 @@ signal camera_view_changed(view_index: int, view_name: String, yaw_step: int, zo
 signal camera_cycle_requested
 signal camera_rotate_requested(step_delta: int)
 signal camera_zoom_requested(delta: float)
+signal control_mode_changed(mode_index: int, mode_name: String)
+signal master_volume_changed(volume_percent: int)
 
 const MAX_CAMPAIGN_FLOOR: int = 50
 const BASE_MAX_HEALTH: float = 100.0
@@ -45,6 +47,15 @@ const FLASK_COST: int = 35
 const BASE_REROLL_COST: int = 45
 const CAMPAIGN_SAVE_PATH: String = "user://dreadvault_campaign.json"
 const CAMERA_VIEW_NAMES: Array[String] = ["Isométrica", "Cenital", "Cercana"]
+const CONTROL_MODE_HADES: int = 0
+const CONTROL_MODE_TWIN_STICK: int = 1
+const CONTROL_MODE_CURSOR_DIRECT: int = 2
+const CONTROL_MODE_NAMES: Array[String] = ["Estilo Hades", "Twin-Stick", "Cursor Directo"]
+const CONTROL_MODE_DESCS: Array[String] = [
+	"WASD mueve según la cámara. Al correr miras hacia tu avance y al atacar apuntas al cursor.",
+	"WASD mueve según la cámara mientras tu caballero apunta siempre al cursor (con strafe táctico).",
+	"W avanza recto hacia donde apunta el cursor; A/S/D se orientan respecto a esa línea de tiro.",
+]
 
 const BIOMES: Array[Dictionary] = [
 	{
@@ -848,6 +859,8 @@ var is_choosing_shrine: bool = false
 var camera_view_index: int = 0
 var camera_yaw_step: int = 0
 var camera_zoom_factor: float = 1.0
+var control_mode: int = CONTROL_MODE_HADES
+var master_volume_percent: int = 100
 
 var _sfx_library: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
@@ -867,10 +880,11 @@ func _ready() -> void:
 	_ensure_input_map()
 	_init_audio_pool()
 	load_campaign_progress()
+	_apply_master_volume()
 	recalculate_stats()
 
 
-func reset_run(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
+func _apply_run_reset_fields(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
 	if not keep_campaign_gear:
 		gold = 0
 		boss_cores = 0
@@ -911,6 +925,14 @@ func reset_run(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
 
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+
+
+func prepare_run_state(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
+	_apply_run_reset_fields(start_floor, keep_campaign_gear)
+
+
+func reset_run(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
+	_apply_run_reset_fields(start_floor, keep_campaign_gear)
 
 	stats_changed.emit()
 	economy_changed.emit()
@@ -1667,6 +1689,8 @@ func save_campaign_progress() -> void:
 		"camera_view_index": camera_view_index,
 		"camera_yaw_step": camera_yaw_step,
 		"camera_zoom_factor": camera_zoom_factor,
+		"control_mode": control_mode,
+		"master_volume_percent": master_volume_percent,
 	}
 	var f: FileAccess = FileAccess.open(CAMPAIGN_SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -1706,11 +1730,54 @@ func load_campaign_progress() -> void:
 	camera_view_index = clampi(int(d.get("camera_view_index", 0)), 0, CAMERA_VIEW_NAMES.size() - 1)
 	camera_yaw_step = int(d.get("camera_yaw_step", 0))
 	camera_zoom_factor = clampf(float(d.get("camera_zoom_factor", 1.0)), 0.72, 1.35)
+	control_mode = clampi(int(d.get("control_mode", CONTROL_MODE_HADES)), 0, CONTROL_MODE_NAMES.size() - 1)
+	master_volume_percent = clampi(int(d.get("master_volume_percent", 100)), 0, 100)
 
 
 func get_camera_view_name(idx: int = -1) -> String:
 	var use_idx: int = camera_view_index if idx < 0 else idx
 	return CAMERA_VIEW_NAMES[clampi(use_idx, 0, CAMERA_VIEW_NAMES.size() - 1)]
+
+
+func get_control_mode_name(idx: int = -1) -> String:
+	var use_idx: int = control_mode if idx < 0 else idx
+	return CONTROL_MODE_NAMES[clampi(use_idx, 0, CONTROL_MODE_NAMES.size() - 1)]
+
+
+func get_control_mode_desc(idx: int = -1) -> String:
+	var use_idx: int = control_mode if idx < 0 else idx
+	return CONTROL_MODE_DESCS[clampi(use_idx, 0, CONTROL_MODE_DESCS.size() - 1)]
+
+
+func set_control_mode(mode: int, notify_banner: bool = false) -> void:
+	var next_mode: int = clampi(mode, 0, CONTROL_MODE_NAMES.size() - 1)
+	control_mode = next_mode
+	var mname: String = get_control_mode_name(control_mode)
+	control_mode_changed.emit(control_mode, mname)
+	if notify_banner:
+		banner_requested.emit("CONTROL: " + mname.to_upper(), get_control_mode_desc(control_mode))
+		play_sfx("card_hover", 0.03)
+	save_campaign_progress()
+
+
+func cycle_control_mode(notify_banner: bool = true) -> void:
+	set_control_mode((control_mode + 1) % CONTROL_MODE_NAMES.size(), notify_banner)
+
+
+func set_master_volume_percent(pct: int) -> void:
+	master_volume_percent = clampi(pct, 0, 100)
+	_apply_master_volume()
+	master_volume_changed.emit(master_volume_percent)
+	save_campaign_progress()
+
+
+func _apply_master_volume() -> void:
+	var master_idx: int = AudioServer.get_bus_index(&"Master")
+	if master_idx == -1:
+		master_idx = 0
+	var lin: float = clampf(float(master_volume_percent) / 100.0, 0.0, 1.0)
+	AudioServer.set_bus_mute(master_idx, master_volume_percent <= 0)
+	AudioServer.set_bus_volume_db(master_idx, linear_to_db(maxf(lin, 0.0001)))
 
 
 func apply_upgrade(upgrade_id: String, close_modal: bool = true) -> void:
@@ -2389,6 +2456,8 @@ func _ensure_input_map() -> void:
 	_ensure_key_action("camera_view_next", [KEY_V])
 	_ensure_key_action("camera_rotate_left", [KEY_Z])
 	_ensure_key_action("camera_rotate_right", [KEY_X])
+	_ensure_key_action("control_mode_next", [KEY_M])
+	_ensure_key_action("pause_menu", [KEY_ESCAPE])
 	_ensure_mouse_action("camera_zoom_in", MOUSE_BUTTON_WHEEL_UP)
 	_ensure_mouse_action("camera_zoom_out", MOUSE_BUTTON_WHEEL_DOWN)
 
