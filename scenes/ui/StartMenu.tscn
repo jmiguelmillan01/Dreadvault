@@ -1,38 +1,58 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/StartMenu.gd" id="1_start_menu"]
 
 [sub_resource type="Environment" id="Environment_start"]
 background_mode = 1
-background_color = Color(0.03, 0.025, 0.044, 1)
+background_color = Color(0.036, 0.032, 0.056, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.14, 0.12, 0.18, 1)
-ambient_light_energy = 0.55
+ambient_light_color = Color(0.20, 0.19, 0.27, 1)
+ambient_light_energy = 0.78
 tonemap_mode = 2
 glow_enabled = true
-glow_intensity = 0.6
-glow_bloom = 0.15
+glow_intensity = 0.55
+glow_bloom = 0.12
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.04, 0.035, 0.055, 1)
-fog_depth_begin = 6.0
-fog_depth_end = 18.0
+fog_light_color = Color(0.042, 0.038, 0.064, 1)
+fog_depth_begin = 5.0
+fog_depth_end = 16.0
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_floor"]
+top_radius = 7.5
+bottom_radius = 7.5
+height = 0.2
+radial_segments = 32
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.075, 0.070, 0.098, 1)
+roughness = 0.92
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_dais"]
-top_radius = 1.65
-bottom_radius = 1.85
+top_radius = 1.48
+bottom_radius = 1.66
 height = 0.22
-radial_segments = 24
+radial_segments = 16
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dais"]
-albedo_color = Color(0.16, 0.15, 0.19, 1)
+[sub_resource type="CylinderMesh" id="CylinderMesh_plinth"]
+top_radius = 1.12
+bottom_radius = 1.24
+height = 0.10
+radial_segments = 16
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone"]
+albedo_color = Color(0.145, 0.135, 0.175, 1)
 roughness = 0.86
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_pillar"]
-top_radius = 0.28
-bottom_radius = 0.34
-height = 2.8
+top_radius = 0.24
+bottom_radius = 0.30
+height = 4.2
 radial_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pillar"]
+albedo_color = Color(0.11, 0.10, 0.14, 1)
+roughness = 0.90
 
 [node name="StartMenu" type="Node3D"]
 script = ExtResource("1_start_menu")
@@ -41,31 +61,52 @@ script = ExtResource("1_start_menu")
 environment = SubResource("Environment_start")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.766044, -0.413176, 0.492404, 0, 0.766044, 0.642788, -0.642788, -0.492404, 0.586824, 0, 6, 0)
-light_color = Color(0.56, 0.64, 0.82, 1)
-light_energy = 0.75
+transform = Transform3D(0.819152, -0.328990, 0.469846, 0, 0.819152, 0.573576, -0.573576, -0.469846, 0.671010, 0, 6, 0)
+light_color = Color(0.74, 0.82, 0.98, 1)
+light_energy = 1.05
 shadow_enabled = true
 
 [node name="TorchLight" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.55, 2.1, 0.8)
-light_color = Color(1, 0.56, 0.22, 1)
-light_energy = 2.6
-omni_range = 8.5
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.75, 2.15, 1.45)
+light_color = Color(1, 0.58, 0.22, 1)
+light_energy = 3.0
+omni_range = 9.0
+
+[node name="SwordRimLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 1.95, 1.25)
+light_color = Color(0.62, 0.78, 1.0, 1)
+light_energy = 2.1
+omni_range = 6.0
+
+[node name="CryptFloor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, -0.21, 0)
+mesh = SubResource("CylinderMesh_floor")
+surface_material_override/0 = SubResource("StandardMaterial3D_floor")
 
 [node name="StoneDais" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, -0.11, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.38, -0.11, 0)
 mesh = SubResource("CylinderMesh_dais")
-surface_material_override/0 = SubResource("StandardMaterial3D_dais")
+surface_material_override/0 = SubResource("StandardMaterial3D_stone")
 
-[node name="BgPillar" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.7, 1.3, -1.6)
+[node name="StonePlinth" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.38, -0.01, 0)
+mesh = SubResource("CylinderMesh_plinth")
+surface_material_override/0 = SubResource("StandardMaterial3D_stone")
+
+[node name="BgPillarLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 1.9, -2.65)
 mesh = SubResource("CylinderMesh_pillar")
-surface_material_override/0 = SubResource("StandardMaterial3D_dais")
+surface_material_override/0 = SubResource("StandardMaterial3D_pillar")
+
+[node name="BgPillarRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.95, 1.9, -2.65)
+mesh = SubResource("CylinderMesh_pillar")
+surface_material_override/0 = SubResource("StandardMaterial3D_pillar")
 
 [node name="KnightAnchor" type="Node3D" parent="."]
-transform = Transform3D(0.906308, 0, -0.422618, 0, 1, 0, 0.422618, 0, 0.906308, 1.35, 0, 0)
+transform = Transform3D(0.951057, 0, -0.309017, 0, 1, 0, 0.309017, 0, 0.951057, 1.38, 0.04, 0)
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.97437, 0.224951, 0, -0.224951, 0.97437, 0.22, 1.78, 4.15)
+transform = Transform3D(1, 0, 0, 0, 0.97437, 0.224951, 0, -0.224951, 0.97437, 0.16, 1.72, 4.35)
 current = true
 fov = 38.0

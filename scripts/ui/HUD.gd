@@ -75,13 +75,24 @@ var _control_mode_btn: Button = null
 var _control_badge_tween: Tween = null
 var _pause_hud_btn: Button = null
 var _pause_overlay: ColorRect = null
+var _pause_tab: int = 0
+var _pause_tab_btns: Array[Button] = []
+var _pause_tab_game_vb: VBoxContainer = null
+var _pause_tab_opts_vb: VBoxContainer = null
 var _pause_summary_lbl: Label = null
+var _pause_weapon_lbl: Label = null
+var _pause_weapon_icon: TextureRect = null
+var _pause_gold_lbl: Label = null
+var _pause_relics_lbl: Label = null
+var _pause_active_cfg_lbl: Label = null
 var _pause_mode_btns: Array[Button] = []
 var _pause_mode_desc_lbl: Label = null
 var _pause_cam_btn: Button = null
 var _pause_rot_btn: Button = null
+var _pause_vol_bar: ProgressBar = null
 var _pause_vol_lbl: Label = null
 var _pause_mute_btn: Button = null
+var _pause_hid_boss_bar: bool = false
 
 
 func _ready() -> void:
@@ -198,6 +209,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_pause_menu()
 		elif kev.keycode == KEY_M:
 			GameManager.cycle_control_mode(false)
+		elif kev.keycode == KEY_V:
+			GameManager.camera_cycle_requested.emit()
 		return
 
 	if kev.keycode == KEY_ESCAPE:
@@ -606,6 +619,9 @@ func _on_endless_pressed() -> void:
 func _on_restart_pressed() -> void:
 	if _pause_overlay != null:
 		_pause_overlay.visible = false
+	var hud_margin: Control = get_node_or_null("MarginContainer") as Control
+	if hud_margin != null:
+		hud_margin.visible = true
 	game_over_overlay.visible = false
 	victory_overlay.visible = false
 	upgrade_overlay.visible = false
@@ -618,6 +634,9 @@ func _on_restart_pressed() -> void:
 func _on_run_restarted() -> void:
 	if _pause_overlay != null:
 		_pause_overlay.visible = false
+	var hud_margin: Control = get_node_or_null("MarginContainer") as Control
+	if hud_margin != null:
+		hud_margin.visible = true
 	game_over_overlay.visible = false
 	victory_overlay.visible = false
 	upgrade_overlay.visible = false
@@ -886,6 +905,15 @@ func toggle_pause_menu() -> void:
 func _open_pause_menu() -> void:
 	if _pause_overlay == null:
 		_create_pause_overlay()
+	_pause_tab = 0
+	var hud_margin: Control = get_node_or_null("MarginContainer") as Control
+	if hud_margin != null:
+		hud_margin.visible = false
+	if banner_panel != null:
+		banner_panel.visible = false
+	_pause_hid_boss_bar = boss_bar_container.visible
+	if _pause_hid_boss_bar:
+		boss_bar_container.visible = false
 	_refresh_pause_overlay()
 	_pause_overlay.visible = true
 	Engine.time_scale = 1.0
@@ -896,6 +924,14 @@ func _open_pause_menu() -> void:
 func _close_pause_menu() -> void:
 	if _pause_overlay != null:
 		_pause_overlay.visible = false
+	var hud_margin: Control = get_node_or_null("MarginContainer") as Control
+	if hud_margin != null:
+		hud_margin.visible = true
+	if banner_panel != null:
+		banner_panel.visible = true
+	if _pause_hid_boss_bar:
+		boss_bar_container.visible = true
+		_pause_hid_boss_bar = false
 	get_tree().paused = false
 	GameManager._set_ambient_ducked(false)
 
@@ -914,10 +950,63 @@ func _go_to_start_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/ui/StartMenu.tscn")
 
 
+func _set_pause_tab(tab_idx: int) -> void:
+	_pause_tab = clampi(tab_idx, 0, 1)
+	_refresh_pause_overlay()
+
+
+func _make_pause_card(border_col: Color, bg_col: Color, pad: int) -> PanelContainer:
+	var pc: PanelContainer = PanelContainer.new()
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = bg_col
+	st.border_color = border_col
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(8)
+	st.set_content_margin_all(pad)
+	pc.add_theme_stylebox_override("panel", st)
+	return pc
+
+
+func _make_pause_keycap(key_txt: String, desc_txt: String) -> HBoxContainer:
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_theme_constant_override("separation", 8)
+
+	var cap: PanelContainer = PanelContainer.new()
+	cap.custom_minimum_size = Vector2(74, 22)
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color(0.11, 0.10, 0.16, 1.0)
+	st.border_color = Color(0.56, 0.48, 0.34, 0.72)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(5)
+	st.content_margin_left = 6.0
+	st.content_margin_right = 6.0
+	st.content_margin_top = 1.0
+	st.content_margin_bottom = 1.0
+	cap.add_theme_stylebox_override("panel", st)
+
+	var kl: Label = Label.new()
+	kl.text = key_txt
+	kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	kl.add_theme_font_size_override("font_size", 11)
+	kl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.50, 1.0))
+	cap.add_child(kl)
+	hb.add_child(cap)
+
+	var dl: Label = Label.new()
+	dl.text = desc_txt
+	dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dl.add_theme_font_size_override("font_size", 12)
+	dl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.78, 1.0))
+	hb.add_child(dl)
+	return hb
+
+
 func _create_pause_overlay() -> void:
 	_pause_overlay = ColorRect.new()
 	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_pause_overlay.color = Color(0.02, 0.016, 0.032, 0.84)
+	_pause_overlay.color = Color(0.015, 0.012, 0.026, 0.86)
 	_pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_pause_overlay)
 
@@ -926,13 +1015,18 @@ func _create_pause_overlay() -> void:
 	_pause_overlay.add_child(center)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(640, 500)
+	panel.custom_minimum_size = Vector2(548, 0)
 	var pstyle: StyleBoxFlat = StyleBoxFlat.new()
-	pstyle.bg_color = Color(0.075, 0.065, 0.10, 0.97)
-	pstyle.border_color = Color(0.76, 0.58, 0.28, 0.95)
+	pstyle.bg_color = Color(0.055, 0.048, 0.078, 0.96)
+	pstyle.border_color = Color(0.76, 0.58, 0.28, 0.92)
 	pstyle.set_border_width_all(2)
-	pstyle.set_corner_radius_all(10)
-	pstyle.set_content_margin_all(24)
+	pstyle.set_corner_radius_all(12)
+	pstyle.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	pstyle.shadow_size = 20
+	pstyle.content_margin_left = 26.0
+	pstyle.content_margin_right = 26.0
+	pstyle.content_margin_top = 22.0
+	pstyle.content_margin_bottom = 22.0
 	panel.add_theme_stylebox_override("panel", pstyle)
 	center.add_child(panel)
 
@@ -940,40 +1034,217 @@ func _create_pause_overlay() -> void:
 	vb.add_theme_constant_override("separation", 12)
 	panel.add_child(vb)
 
+	# --- Title & Tabs ---
+	var hdr_vb: VBoxContainer = VBoxContainer.new()
+	hdr_vb.add_theme_constant_override("separation", 2)
+	vb.add_child(hdr_vb)
+
+	var eyebrow: Label = Label.new()
+	eyebrow.text = "DREADVAULT  •  PARTIDA EN PAUSA"
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eyebrow.add_theme_font_size_override("font_size", 11)
+	eyebrow.add_theme_color_override("font_color", Color(0.72, 0.64, 0.46, 1.0))
+	hdr_vb.add_child(eyebrow)
+
 	var title: Label = Label.new()
-	title.text = "MENÚ DEL JUEGO — PAUSA"
+	title.text = "MENÚ DE PAUSA"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", Color(0.96, 0.82, 0.44, 1.0))
-	vb.add_child(title)
+	title.add_theme_color_override("font_color", Color(0.98, 0.83, 0.44, 1.0))
+	hdr_vb.add_child(title)
+
+	var tab_row: HBoxContainer = HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 8)
+	vb.add_child(tab_row)
+
+	_pause_tab_btns.clear()
+	var tab_titles: Array[String] = ["PARTIDA", "AJUSTES Y CONTROLES"]
+	for t_i: int in range(tab_titles.size()):
+		var ti: int = t_i
+		var tb: Button = Button.new()
+		tb.text = tab_titles[t_i]
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0, 34)
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tb.pressed.connect(func() -> void:
+			_set_pause_tab(ti)
+		)
+		tab_row.add_child(tb)
+		_pause_tab_btns.append(tb)
+
+	# --- TAB 0: Game Overview & Clean Actions ---
+	_pause_tab_game_vb = VBoxContainer.new()
+	_pause_tab_game_vb.add_theme_constant_override("separation", 12)
+	vb.add_child(_pause_tab_game_vb)
+
+	# Card 1: Run Snapshot (Weapon icon + Floor + Gold + Relics)
+	var status_card: PanelContainer = _make_pause_card(Color(0.56, 0.46, 0.28, 0.44), Color(0.036, 0.032, 0.054, 0.94), 14)
+	_pause_tab_game_vb.add_child(status_card)
+
+	var st_hb: HBoxContainer = HBoxContainer.new()
+	st_hb.add_theme_constant_override("separation", 12)
+	status_card.add_child(st_hb)
+
+	var wp_frame: PanelContainer = PanelContainer.new()
+	wp_frame.custom_minimum_size = Vector2(48, 48)
+	var wfst: StyleBoxFlat = StyleBoxFlat.new()
+	wfst.bg_color = Color(0.025, 0.022, 0.04, 1.0)
+	wfst.border_color = Color(0.78, 0.62, 0.30, 0.72)
+	wfst.set_border_width_all(1)
+	wfst.set_corner_radius_all(7)
+	wfst.set_content_margin_all(4)
+	wp_frame.add_theme_stylebox_override("panel", wfst)
+	st_hb.add_child(wp_frame)
+
+	_pause_weapon_icon = TextureRect.new()
+	_pause_weapon_icon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_weapon_icon.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pause_weapon_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_pause_weapon_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	wp_frame.add_child(_pause_weapon_icon)
+
+	var info_col: VBoxContainer = VBoxContainer.new()
+	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_col.add_theme_constant_override("separation", 3)
+	st_hb.add_child(info_col)
+
+	_pause_weapon_lbl = Label.new()
+	_pause_weapon_lbl.add_theme_font_size_override("font_size", 14)
+	_pause_weapon_lbl.add_theme_color_override("font_color", Color(0.96, 0.92, 0.84, 1.0))
+	info_col.add_child(_pause_weapon_lbl)
 
 	_pause_summary_lbl = Label.new()
-	_pause_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pause_summary_lbl.add_theme_font_size_override("font_size", 13)
-	_pause_summary_lbl.add_theme_color_override("font_color", Color(0.80, 0.78, 0.74, 1.0))
-	vb.add_child(_pause_summary_lbl)
+	_pause_summary_lbl.add_theme_font_size_override("font_size", 12)
+	_pause_summary_lbl.add_theme_color_override("font_color", Color(0.74, 0.72, 0.66, 1.0))
+	info_col.add_child(_pause_summary_lbl)
 
-	var sep1: HSeparator = HSeparator.new()
-	vb.add_child(sep1)
+	var stats_pills: VBoxContainer = VBoxContainer.new()
+	stats_pills.alignment = BoxContainer.ALIGNMENT_CENTER
+	stats_pills.add_theme_constant_override("separation", 4)
+	st_hb.add_child(stats_pills)
+
+	_pause_gold_lbl = Label.new()
+	_pause_gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pause_gold_lbl.add_theme_font_size_override("font_size", 12)
+	_pause_gold_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34, 1.0))
+	stats_pills.add_child(_pause_gold_lbl)
+
+	_pause_relics_lbl = Label.new()
+	_pause_relics_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pause_relics_lbl.add_theme_font_size_override("font_size", 12)
+	_pause_relics_lbl.add_theme_color_override("font_color", Color(0.48, 0.88, 0.96, 1.0))
+	stats_pills.add_child(_pause_relics_lbl)
+
+	# Card 2: Quick Config Strip
+	var cfg_card: PanelContainer = _make_pause_card(Color(0.38, 0.68, 0.86, 0.38), Color(0.04, 0.042, 0.068, 0.92), 10)
+	_pause_tab_game_vb.add_child(cfg_card)
+
+	var cfg_hb: HBoxContainer = HBoxContainer.new()
+	cfg_hb.add_theme_constant_override("separation", 8)
+	cfg_card.add_child(cfg_hb)
+
+	_pause_active_cfg_lbl = Label.new()
+	_pause_active_cfg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_active_cfg_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pause_active_cfg_lbl.add_theme_font_size_override("font_size", 12)
+	_pause_active_cfg_lbl.add_theme_color_override("font_color", Color(0.84, 0.86, 0.90, 1.0))
+	cfg_hb.add_child(_pause_active_cfg_lbl)
+
+	var cfg_jump_btn: Button = Button.new()
+	cfg_jump_btn.text = "Configurar →"
+	cfg_jump_btn.custom_minimum_size = Vector2(108, 28)
+	cfg_jump_btn.focus_mode = Control.FOCUS_NONE
+	cfg_jump_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(cfg_jump_btn, Color(0.46, 0.82, 0.96, 1.0), false, false)
+	cfg_jump_btn.pressed.connect(func() -> void:
+		_set_pause_tab(1)
+	)
+	cfg_hb.add_child(cfg_jump_btn)
+
+	# Action Buttons (Uniform full-width & aligned 50/50 grids)
+	var resume_btn: Button = Button.new()
+	resume_btn.text = "REANUDAR PARTIDA [ESC]"
+	resume_btn.custom_minimum_size = Vector2(0, 46)
+	resume_btn.focus_mode = Control.FOCUS_NONE
+	resume_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(resume_btn, Color(0.96, 0.78, 0.34, 1.0), false, true)
+	resume_btn.add_theme_font_size_override("font_size", 15)
+	resume_btn.pressed.connect(_close_pause_menu)
+	_pause_tab_game_vb.add_child(resume_btn)
+
+	var row_mid: HBoxContainer = HBoxContainer.new()
+	row_mid.add_theme_constant_override("separation", 8)
+	_pause_tab_game_vb.add_child(row_mid)
+
+	var restart_btn: Button = Button.new()
+	restart_btn.text = "Reiniciar (Piso 1)"
+	restart_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	restart_btn.custom_minimum_size = Vector2(0, 38)
+	restart_btn.focus_mode = Control.FOCUS_NONE
+	restart_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(restart_btn, Color(0.86, 0.42, 0.34, 1.0), false, false)
+	restart_btn.add_theme_font_size_override("font_size", 13)
+	restart_btn.pressed.connect(func() -> void:
+		_close_pause_menu()
+		_on_restart_pressed()
+	)
+	row_mid.add_child(restart_btn)
+
+	var main_menu_btn: Button = Button.new()
+	main_menu_btn.text = "Menú de Inicio"
+	main_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_menu_btn.custom_minimum_size = Vector2(0, 38)
+	main_menu_btn.focus_mode = Control.FOCUS_NONE
+	main_menu_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(main_menu_btn, Color(0.76, 0.64, 0.42, 1.0), false, false)
+	main_menu_btn.add_theme_font_size_override("font_size", 13)
+	main_menu_btn.pressed.connect(_go_to_start_menu)
+	row_mid.add_child(main_menu_btn)
+
+	var quit_btn: Button = Button.new()
+	quit_btn.text = "SALIR DEL JUEGO"
+	quit_btn.custom_minimum_size = Vector2(0, 36)
+	quit_btn.focus_mode = Control.FOCUS_NONE
+	quit_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(quit_btn, Color(0.68, 0.28, 0.30, 1.0), false, false)
+	quit_btn.add_theme_font_size_override("font_size", 13)
+	quit_btn.pressed.connect(func() -> void:
+		get_tree().quit()
+	)
+	_pause_tab_game_vb.add_child(quit_btn)
+
+	# --- TAB 1: Structured Settings & Controls ---
+	_pause_tab_opts_vb = VBoxContainer.new()
+	_pause_tab_opts_vb.add_theme_constant_override("separation", 10)
+	vb.add_child(_pause_tab_opts_vb)
+
+	# Card A: Movement Mode
+	var mode_card: PanelContainer = _make_pause_card(Color(0.36, 0.76, 0.92, 0.42), Color(0.036, 0.034, 0.056, 0.94), 12)
+	_pause_tab_opts_vb.add_child(mode_card)
+
+	var mode_vb: VBoxContainer = VBoxContainer.new()
+	mode_vb.add_theme_constant_override("separation", 8)
+	mode_card.add_child(mode_vb)
 
 	var mode_hdr: Label = Label.new()
-	mode_hdr.text = "MODO DE MOVIMIENTO [M]"
-	mode_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mode_hdr.add_theme_font_size_override("font_size", 14)
+	mode_hdr.text = "MODO DE MOVIMIENTO Y PUNTERÍA [M]"
+	mode_hdr.add_theme_font_size_override("font_size", 12)
 	mode_hdr.add_theme_color_override("font_color", Color(0.46, 0.86, 0.98, 1.0))
-	vb.add_child(mode_hdr)
+	mode_vb.add_child(mode_hdr)
 
 	var mode_row: HBoxContainer = HBoxContainer.new()
-	mode_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	mode_row.add_theme_constant_override("separation", 10)
-	vb.add_child(mode_row)
+	mode_row.add_theme_constant_override("separation", 6)
+	mode_vb.add_child(mode_row)
 
 	_pause_mode_btns.clear()
 	for i: int in range(GameManager.CONTROL_MODE_NAMES.size()):
 		var m_idx: int = i
 		var mb: Button = Button.new()
 		mb.text = GameManager.CONTROL_MODE_NAMES[i]
-		mb.custom_minimum_size = Vector2(174, 34)
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.custom_minimum_size = Vector2(0, 34)
 		mb.focus_mode = Control.FOCUS_NONE
 		mb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		mb.pressed.connect(func() -> void:
@@ -983,30 +1254,34 @@ func _create_pause_overlay() -> void:
 		_pause_mode_btns.append(mb)
 
 	_pause_mode_desc_lbl = Label.new()
-	_pause_mode_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_mode_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pause_mode_desc_lbl.custom_minimum_size = Vector2(560, 34)
+	_pause_mode_desc_lbl.custom_minimum_size = Vector2(0, 32)
 	_pause_mode_desc_lbl.add_theme_font_size_override("font_size", 12)
-	_pause_mode_desc_lbl.add_theme_color_override("font_color", Color(0.86, 0.84, 0.78, 1.0))
-	vb.add_child(_pause_mode_desc_lbl)
+	_pause_mode_desc_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.78, 1.0))
+	mode_vb.add_child(_pause_mode_desc_lbl)
 
-	var sep2: HSeparator = HSeparator.new()
-	vb.add_child(sep2)
+	# Card B: Camera & Audio
+	var opt_card: PanelContainer = _make_pause_card(Color(0.76, 0.58, 0.28, 0.40), Color(0.036, 0.034, 0.056, 0.94), 12)
+	_pause_tab_opts_vb.add_child(opt_card)
+
+	var opt_vb: VBoxContainer = VBoxContainer.new()
+	opt_vb.add_theme_constant_override("separation", 8)
+	opt_card.add_child(opt_vb)
 
 	var opt_hdr: Label = Label.new()
-	opt_hdr.text = "CÁMARA Y AUDIO"
-	opt_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	opt_hdr.add_theme_font_size_override("font_size", 14)
+	opt_hdr.text = "CÁMARA Y SONIDO"
+	opt_hdr.add_theme_font_size_override("font_size", 12)
 	opt_hdr.add_theme_color_override("font_color", Color(0.92, 0.76, 0.42, 1.0))
-	vb.add_child(opt_hdr)
+	opt_vb.add_child(opt_hdr)
 
 	var cam_row: HBoxContainer = HBoxContainer.new()
-	cam_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	cam_row.add_theme_constant_override("separation", 8)
-	vb.add_child(cam_row)
+	opt_vb.add_child(cam_row)
 
 	_pause_cam_btn = Button.new()
-	_pause_cam_btn.custom_minimum_size = Vector2(210, 32)
+	_pause_cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_cam_btn.size_flags_stretch_ratio = 1.65
+	_pause_cam_btn.custom_minimum_size = Vector2(0, 32)
 	_pause_cam_btn.focus_mode = Control.FOCUS_NONE
 	_pause_cam_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_style_shop_btn(_pause_cam_btn, Color(0.92, 0.76, 0.42, 1.0), false, false)
@@ -1016,7 +1291,9 @@ func _create_pause_overlay() -> void:
 	cam_row.add_child(_pause_cam_btn)
 
 	_pause_rot_btn = Button.new()
-	_pause_rot_btn.custom_minimum_size = Vector2(150, 32)
+	_pause_rot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_rot_btn.size_flags_stretch_ratio = 1.0
+	_pause_rot_btn.custom_minimum_size = Vector2(0, 32)
 	_pause_rot_btn.focus_mode = Control.FOCUS_NONE
 	_pause_rot_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_style_shop_btn(_pause_rot_btn, Color(0.76, 0.64, 0.42, 1.0), false, false)
@@ -1026,13 +1303,20 @@ func _create_pause_overlay() -> void:
 	cam_row.add_child(_pause_rot_btn)
 
 	var vol_row: HBoxContainer = HBoxContainer.new()
-	vol_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	vol_row.add_theme_constant_override("separation", 8)
-	vb.add_child(vol_row)
+	vol_row.add_theme_constant_override("separation", 6)
+	opt_vb.add_child(vol_row)
+
+	var vol_tag: Label = Label.new()
+	vol_tag.text = "Volumen"
+	vol_tag.custom_minimum_size = Vector2(58, 0)
+	vol_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	vol_tag.add_theme_font_size_override("font_size", 12)
+	vol_tag.add_theme_color_override("font_color", Color(0.84, 0.82, 0.78, 1.0))
+	vol_row.add_child(vol_tag)
 
 	var vol_down: Button = Button.new()
-	vol_down.text = "Vol -"
-	vol_down.custom_minimum_size = Vector2(72, 30)
+	vol_down.text = "-"
+	vol_down.custom_minimum_size = Vector2(32, 30)
 	vol_down.focus_mode = Control.FOCUS_NONE
 	vol_down.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_style_shop_btn(vol_down, Color(0.72, 0.70, 0.80, 1.0), false, false)
@@ -1041,16 +1325,36 @@ func _create_pause_overlay() -> void:
 	)
 	vol_row.add_child(vol_down)
 
+	_pause_vol_bar = ProgressBar.new()
+	_pause_vol_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_vol_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_pause_vol_bar.custom_minimum_size = Vector2(0, 24)
+	_pause_vol_bar.min_value = 0.0
+	_pause_vol_bar.max_value = 100.0
+	_pause_vol_bar.show_percentage = false
+	var vbg: StyleBoxFlat = StyleBoxFlat.new()
+	vbg.bg_color = Color(0.08, 0.075, 0.12, 1.0)
+	vbg.border_color = Color(0.46, 0.40, 0.32, 0.70)
+	vbg.set_border_width_all(1)
+	vbg.set_corner_radius_all(5)
+	var vfill: StyleBoxFlat = StyleBoxFlat.new()
+	vfill.bg_color = Color(0.80, 0.60, 0.24, 0.90)
+	vfill.set_corner_radius_all(4)
+	_pause_vol_bar.add_theme_stylebox_override("background", vbg)
+	_pause_vol_bar.add_theme_stylebox_override("fill", vfill)
+	vol_row.add_child(_pause_vol_bar)
+
 	_pause_vol_lbl = Label.new()
-	_pause_vol_lbl.custom_minimum_size = Vector2(126, 28)
+	_pause_vol_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_vol_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_vol_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_pause_vol_lbl.add_theme_font_size_override("font_size", 13)
-	vol_row.add_child(_pause_vol_lbl)
+	_pause_vol_lbl.add_theme_font_size_override("font_size", 11)
+	_pause_vol_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90, 1.0))
+	_pause_vol_bar.add_child(_pause_vol_lbl)
 
 	var vol_up: Button = Button.new()
-	vol_up.text = "Vol +"
-	vol_up.custom_minimum_size = Vector2(72, 30)
+	vol_up.text = "+"
+	vol_up.custom_minimum_size = Vector2(32, 30)
 	vol_up.focus_mode = Control.FOCUS_NONE
 	vol_up.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_style_shop_btn(vol_up, Color(0.72, 0.70, 0.80, 1.0), false, false)
@@ -1060,7 +1364,7 @@ func _create_pause_overlay() -> void:
 	vol_row.add_child(vol_up)
 
 	_pause_mute_btn = Button.new()
-	_pause_mute_btn.custom_minimum_size = Vector2(96, 30)
+	_pause_mute_btn.custom_minimum_size = Vector2(88, 30)
 	_pause_mute_btn.focus_mode = Control.FOCUS_NONE
 	_pause_mute_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_style_shop_btn(_pause_mute_btn, Color(0.88, 0.44, 0.40, 1.0), false, false)
@@ -1069,81 +1373,112 @@ func _create_pause_overlay() -> void:
 	)
 	vol_row.add_child(_pause_mute_btn)
 
-	var sep3: HSeparator = HSeparator.new()
-	vb.add_child(sep3)
+	# Card C: Keycaps Reference Grid
+	var keys_card: PanelContainer = _make_pause_card(Color(0.46, 0.44, 0.54, 0.36), Color(0.036, 0.034, 0.056, 0.94), 12)
+	_pause_tab_opts_vb.add_child(keys_card)
 
-	var controls_lbl: Label = Label.new()
-	controls_lbl.text = "WASD: Mover  •  Clic/J: Atacar  •  Espacio: Dash  •  Q: Frasco  •  F/Der: Bomba  •  M: Control  •  V/Z/X: Vista"
-	controls_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	controls_lbl.add_theme_font_size_override("font_size", 11)
-	controls_lbl.add_theme_color_override("font_color", Color(0.70, 0.66, 0.60, 1.0))
-	vb.add_child(controls_lbl)
+	var keys_vb: VBoxContainer = VBoxContainer.new()
+	keys_vb.add_theme_constant_override("separation", 6)
+	keys_card.add_child(keys_vb)
 
-	var resume_btn: Button = Button.new()
-	resume_btn.text = "REANUDAR PARTIDA [ESC]"
-	resume_btn.custom_minimum_size = Vector2(360, 40)
-	resume_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	resume_btn.focus_mode = Control.FOCUS_NONE
-	resume_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_shop_btn(resume_btn, Color(0.96, 0.78, 0.34, 1.0), false, true)
-	resume_btn.pressed.connect(_close_pause_menu)
-	vb.add_child(resume_btn)
+	var keys_hdr: Label = Label.new()
+	keys_hdr.text = "ATAJOS DE COMBATE"
+	keys_hdr.add_theme_font_size_override("font_size", 12)
+	keys_hdr.add_theme_color_override("font_color", Color(0.78, 0.75, 0.84, 1.0))
+	keys_vb.add_child(keys_hdr)
 
-	var act_row: HBoxContainer = HBoxContainer.new()
-	act_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	act_row.add_theme_constant_override("separation", 10)
-	vb.add_child(act_row)
+	var keys_grid: GridContainer = GridContainer.new()
+	keys_grid.columns = 2
+	keys_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keys_grid.add_theme_constant_override("h_separation", 20)
+	keys_grid.add_theme_constant_override("v_separation", 6)
+	keys_vb.add_child(keys_grid)
 
-	var restart_btn: Button = Button.new()
-	restart_btn.text = "Reiniciar (Piso 1)"
-	restart_btn.custom_minimum_size = Vector2(160, 34)
-	restart_btn.focus_mode = Control.FOCUS_NONE
-	restart_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_shop_btn(restart_btn, Color(0.86, 0.36, 0.32, 1.0), false, false)
-	restart_btn.pressed.connect(func() -> void:
-		_close_pause_menu()
-		_on_restart_pressed()
+	var bindings: Array = [
+		["WASD", "Mover"],
+		["F / Der.", "Bomba Fuego"],
+		["Clic / J", "Atacar"],
+		["E", "Cofre / Portal"],
+		["Espacio", "Dash"],
+		["M", "Modo Control"],
+		["Q", "Frasco Sangre"],
+		["V / Z / X", "Cámara y Giro"],
+	]
+	for pair: Array in bindings:
+		keys_grid.add_child(_make_pause_keycap(str(pair[0]), str(pair[1])))
+
+	# Bottom Nav inside Options tab
+	var opt_bot: HBoxContainer = HBoxContainer.new()
+	opt_bot.add_theme_constant_override("separation", 8)
+	_pause_tab_opts_vb.add_child(opt_bot)
+
+	var back_game_btn: Button = Button.new()
+	back_game_btn.text = "← Volver a Partida"
+	back_game_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back_game_btn.custom_minimum_size = Vector2(0, 38)
+	back_game_btn.focus_mode = Control.FOCUS_NONE
+	back_game_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(back_game_btn, Color(0.76, 0.64, 0.42, 1.0), false, false)
+	back_game_btn.add_theme_font_size_override("font_size", 13)
+	back_game_btn.pressed.connect(func() -> void:
+		_set_pause_tab(0)
 	)
-	act_row.add_child(restart_btn)
+	opt_bot.add_child(back_game_btn)
 
-	var main_menu_btn: Button = Button.new()
-	main_menu_btn.text = "Menú de Inicio"
-	main_menu_btn.custom_minimum_size = Vector2(160, 34)
-	main_menu_btn.focus_mode = Control.FOCUS_NONE
-	main_menu_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_shop_btn(main_menu_btn, Color(0.46, 0.80, 0.96, 1.0), false, false)
-	main_menu_btn.pressed.connect(_go_to_start_menu)
-	act_row.add_child(main_menu_btn)
-
-	var quit_btn: Button = Button.new()
-	quit_btn.text = "Salir"
-	quit_btn.custom_minimum_size = Vector2(110, 34)
-	quit_btn.focus_mode = Control.FOCUS_NONE
-	quit_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_shop_btn(quit_btn, Color(0.58, 0.30, 0.34, 1.0), false, false)
-	quit_btn.pressed.connect(func() -> void:
-		get_tree().quit()
-	)
-	act_row.add_child(quit_btn)
+	var opt_resume_btn: Button = Button.new()
+	opt_resume_btn.text = "Reanudar [ESC]"
+	opt_resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt_resume_btn.custom_minimum_size = Vector2(0, 38)
+	opt_resume_btn.focus_mode = Control.FOCUS_NONE
+	opt_resume_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(opt_resume_btn, Color(0.96, 0.78, 0.34, 1.0), false, true)
+	opt_resume_btn.add_theme_font_size_override("font_size", 13)
+	opt_resume_btn.pressed.connect(_close_pause_menu)
+	opt_bot.add_child(opt_resume_btn)
 
 
 func _refresh_pause_overlay() -> void:
 	if _pause_overlay == null:
 		return
+	if _pause_tab_game_vb != null:
+		_pause_tab_game_vb.visible = (_pause_tab == 0)
+	if _pause_tab_opts_vb != null:
+		_pause_tab_opts_vb.visible = (_pause_tab == 1)
+	for t_i: int in range(_pause_tab_btns.size()):
+		var t_active: bool = (t_i == _pause_tab)
+		_style_shop_btn(_pause_tab_btns[t_i], Color(0.96, 0.78, 0.34, 1.0) if t_active else Color(0.54, 0.56, 0.68, 1.0), false, t_active)
+
+	var w: Dictionary = GameManager.get_equipped_weapon()
+	var lvl: int = GameManager.get_weapon_level()
+	var lvl_txt: String = " +%d" % lvl if lvl > 0 else ""
+	if _pause_weapon_lbl != null:
+		_pause_weapon_lbl.text = "%s%s" % [str(w.get("title", "Espada del Vigía")), lvl_txt]
+	if _pause_weapon_icon != null:
+		_pause_weapon_icon.texture = _resolve_texture(str(w.get("icon", "")), str(w.get("fallback_icon", "")))
 	if _pause_summary_lbl != null:
-		var w: Dictionary = GameManager.get_equipped_weapon()
-		_pause_summary_lbl.text = "Piso %d  •  Oro: %d  •  Reliquias: %d/%d  •  %s" % [
+		var biome: Dictionary = GameManager.get_biome_data(GameManager.current_room_depth)
+		var act_n: int = int(biome.get("act", ((maxi(1, GameManager.current_room_depth) - 1) / 10) + 1))
+		_pause_summary_lbl.text = "Piso %d / %d  •  Acto %d (%s)" % [
 			GameManager.current_room_depth,
-			GameManager.gold,
-			GameManager.active_relics.size(),
-			GameManager.MAX_RELIC_SLOTS,
-			str(w.get("title", "Espada del Vigía")),
+			GameManager.MAX_CAMPAIGN_FLOOR,
+			act_n,
+			str(biome.get("name", "Cripta")),
 		]
+	if _pause_gold_lbl != null:
+		_pause_gold_lbl.text = "Oro: %d" % GameManager.gold
+	if _pause_relics_lbl != null:
+		_pause_relics_lbl.text = "Reliquias: %d/%d" % [GameManager.active_relics.size(), GameManager.MAX_RELIC_SLOTS]
+	if _pause_active_cfg_lbl != null:
+		_pause_active_cfg_lbl.text = "Control: %s  •  Vista: %s (%d°)" % [
+			GameManager.get_control_mode_name(),
+			GameManager.get_camera_view_name(),
+			posmod(GameManager.camera_yaw_step, 4) * 90,
+		]
+
 	for i: int in range(_pause_mode_btns.size()):
 		var active: bool = (i == GameManager.control_mode)
 		var btn: Button = _pause_mode_btns[i]
-		var prefix: String = "◆ " if active else ""
+		var prefix: String = "✓ " if active else ""
 		btn.text = prefix + GameManager.CONTROL_MODE_NAMES[i]
 		_style_shop_btn(btn, Color(0.96, 0.80, 0.34, 1.0) if active else Color(0.46, 0.80, 0.94, 1.0), false, active)
 	if _pause_mode_desc_lbl != null:
@@ -1151,9 +1486,11 @@ func _refresh_pause_overlay() -> void:
 	if _pause_cam_btn != null:
 		_pause_cam_btn.text = "Vista: %s [V]" % GameManager.get_camera_view_name()
 	if _pause_rot_btn != null:
-		_pause_rot_btn.text = "Giro Cámara: %d°" % (posmod(GameManager.camera_yaw_step, 4) * 90)
+		_pause_rot_btn.text = "Giro: %d°" % (posmod(GameManager.camera_yaw_step, 4) * 90)
+	if _pause_vol_bar != null:
+		_pause_vol_bar.value = float(GameManager.master_volume_percent)
 	if _pause_vol_lbl != null:
-		_pause_vol_lbl.text = "Volumen: %d%%" % GameManager.master_volume_percent
+		_pause_vol_lbl.text = "%d%%" % GameManager.master_volume_percent
 	if _pause_mute_btn != null:
 		_pause_mute_btn.text = "Activar" if GameManager.master_volume_percent <= 0 else "Silenciar"
 
