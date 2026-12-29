@@ -17,7 +17,26 @@ const ENEMY_ARCHER_SCENE: PackedScene = preload("res://scenes/enemies/EnemyArche
 const ENEMY_NECRO_SCENE: PackedScene = preload("res://scenes/enemies/EnemyNecromancer.tscn")
 const ENEMY_BRUTE_SCENE: PackedScene = preload("res://scenes/enemies/EnemyBrute.tscn")
 const ENEMY_WRAITH_SCENE: PackedScene = preload("res://scenes/enemies/EnemyWraith.tscn")
+const ENEMY_CRYPT_HOUND_SCENE: PackedScene = preload("res://scenes/enemies/EnemyCryptHound.tscn")
+const ENEMY_IRON_HALBERDIER_SCENE: PackedScene = preload("res://scenes/enemies/EnemyIronHalberdier.tscn")
+const ENEMY_JAILER_ACOLYTE_SCENE: PackedScene = preload("res://scenes/enemies/EnemyJailerAcolyte.tscn")
+const ENEMY_PLAGUE_ZOMBIE_SCENE: PackedScene = preload("res://scenes/enemies/EnemyPlagueZombie.tscn")
+const ENEMY_BLIGHT_SPITTER_SCENE: PackedScene = preload("res://scenes/enemies/EnemyBlightSpitter.tscn")
+const ENEMY_PLAGUE_PRIEST_SCENE: PackedScene = preload("res://scenes/enemies/EnemyPlaguePriest.tscn")
+const ENEMY_EMBER_KNIGHT_SCENE: PackedScene = preload("res://scenes/enemies/EnemyEmberKnight.tscn")
+const ENEMY_PYRE_ACOLYTE_SCENE: PackedScene = preload("res://scenes/enemies/EnemyPyreAcolyte.tscn")
+const ENEMY_CINDER_GOLEM_SCENE: PackedScene = preload("res://scenes/enemies/EnemyCinderGolem.tscn")
+const ENEMY_BLOOD_CULTIST_SCENE: PackedScene = preload("res://scenes/enemies/EnemyBloodCultist.tscn")
+const ENEMY_CRIMSON_VAMPIRE_SCENE: PackedScene = preload("res://scenes/enemies/EnemyCrimsonVampire.tscn")
+const ENEMY_FLESH_ABOMINATION_SCENE: PackedScene = preload("res://scenes/enemies/EnemyFleshAbomination.tscn")
+const ENEMY_VOID_SENTINEL_SCENE: PackedScene = preload("res://scenes/enemies/EnemyVoidSentinel.tscn")
+const ENEMY_ABYSS_MAGE_SCENE: PackedScene = preload("res://scenes/enemies/EnemyAbyssMage.tscn")
+const ENEMY_SHADOW_STALKER_SCENE: PackedScene = preload("res://scenes/enemies/EnemyShadowStalker.tscn")
+
 const BOSS_WARDEN_SCENE: PackedScene = preload("res://scenes/enemies/BossWarden.tscn")
+const BOSS_OSSUARY_LORD_SCENE: PackedScene = preload("res://scenes/enemies/BossOssuaryLord.tscn")
+const BOSS_ASH_WARDEN_SCENE: PackedScene = preload("res://scenes/enemies/BossAshWarden.tscn")
+const BOSS_CRIMSON_EXECUTIONER_SCENE: PackedScene = preload("res://scenes/enemies/BossCrimsonExecutioner.tscn")
 const BOSS_DREADLORD_SCENE: PackedScene = preload("res://scenes/enemies/BossDreadlord.tscn")
 
 const CHEST_NORMAL_SCENE: PackedScene = preload("res://scenes/props/Chest.tscn")
@@ -25,7 +44,9 @@ const CHEST_EPIC_SCENE: PackedScene = preload("res://scenes/props/ChestEpic.tscn
 const CHEST_GOLD_SCENE: PackedScene = preload("res://scenes/props/ChestGold.tscn")
 const BLOOD_SHRINE_SCENE: PackedScene = preload("res://scenes/props/BloodShrine.tscn")
 
-const CHAMBER_SPACING_Z: float = 20.0
+const CHAMBER_WALL_HALF: float = 11.5
+const CHAMBER_SPACING_Z: float = 30.0
+const TILE_GRID_COORDS: Array[int] = [-11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11]
 
 @export var room_title: String = "Cámara de la Cripta"
 
@@ -74,7 +95,7 @@ func _process(delta: float) -> void:
 	if _ambient_mote_timer <= 0.0:
 		_ambient_mote_timer = randf_range(0.42, 0.80)
 		var origin_p: Vector3 = _player_ref.global_position if (_player_ref != null and is_instance_valid(_player_ref)) else global_position
-		var pos: Vector3 = Vector3(origin_p.x + randf_range(-6.2, 6.2), 0.1, origin_p.z + randf_range(-6.2, 6.2))
+		var pos: Vector3 = Vector3(origin_p.x + randf_range(-9.5, 9.5), 0.1, origin_p.z + randf_range(-9.5, 9.5))
 		VFX.spawn_rising_motes(pos, _biome_mote_color, 1, randf_range(1.6, 2.8))
 
 	if exit_prompt.visible:
@@ -154,7 +175,7 @@ func start_room(depth: int, player_ref: Player) -> void:
 
 		if GameManager.is_shrine_floor(depth):
 			var shrine_z: float = -CHAMBER_SPACING_Z * float(total_chambers - 1) if total_chambers > 1 else 0.0
-			_spawn_blood_shrine(Vector3(-4.2, 0.0, shrine_z + 4.4))
+			_spawn_blood_shrine(Vector3(-6.4, 0.0, shrine_z + 6.4))
 
 		var act_num: int = biome["act"] as int
 		var biome_name: String = biome["name"] as String
@@ -176,12 +197,12 @@ func _build_connected_chambers(num_chambers: int, torch_col: Color) -> void:
 	var final_z: float = -CHAMBER_SPACING_Z * float(last_idx)
 
 	# Relocate final exit portal and final chest marker to the deepest chamber
-	exit_door_root.position.z = final_z - 7.5
+	exit_door_root.position.z = final_z - CHAMBER_WALL_HALF
 	chest_spawn.position.z = final_z
 
 	for c: int in range(last_idx):
-		var z_gate: float = -7.5 - CHAMBER_SPACING_Z * float(c)
-		var z_corr: float = -10.0 - CHAMBER_SPACING_Z * float(c)
+		var z_gate: float = -CHAMBER_WALL_HALF - CHAMBER_SPACING_Z * float(c)
+		var z_corr: float = -CHAMBER_WALL_HALF - 3.5 - CHAMBER_SPACING_Z * float(c)
 		var z_next: float = -CHAMBER_SPACING_Z * float(c + 1)
 
 		# 1. Locked gate archway separating Chamber c -> Bridge -> Chamber c+1
@@ -205,7 +226,7 @@ func _build_connected_chambers(num_chambers: int, torch_col: Color) -> void:
 		gate_light.position = Vector3(0.0, 2.3, z_gate + 0.6)
 		gate_light.light_color = Color(0.95, 0.18, 0.18, 1.0)
 		gate_light.light_energy = 1.6
-		gate_light.omni_range = 6.0
+		gate_light.omni_range = 7.0
 		geometry_root.add_child(gate_light)
 
 		_chamber_gates.append({
@@ -215,10 +236,12 @@ func _build_connected_chambers(num_chambers: int, torch_col: Color) -> void:
 			"unlocked": false,
 		})
 
-		# 2. Modular Stone Bridge Corridor (4m x 4m + seamless colliders)
-		var corr_inst: Node3D = CORRIDOR_SEGMENT_GLB.instantiate() as Node3D
-		corr_inst.position = Vector3(0.0, 0.0, z_corr)
-		geometry_root.add_child(corr_inst)
+		# 2. Spacious Modular Stone Bridge Corridor (7.0m span overlapping both chambers safely)
+		for seg_dz: float in [1.75, -1.75]:
+			var corr_inst: Node3D = CORRIDOR_SEGMENT_GLB.instantiate() as Node3D
+			corr_inst.position = Vector3(0.0, 0.0, z_corr + seg_dz)
+			corr_inst.scale = Vector3(1.0, 1.0, 0.96)
+			geometry_root.add_child(corr_inst)
 
 		var corr_body: StaticBody3D = StaticBody3D.new()
 		corr_body.collision_layer = 1
@@ -226,20 +249,20 @@ func _build_connected_chambers(num_chambers: int, torch_col: Color) -> void:
 		corr_body.position = Vector3(0.0, 0.0, z_corr)
 		var cf_col: CollisionShape3D = CollisionShape3D.new()
 		var cf_box: BoxShape3D = BoxShape3D.new()
-		cf_box.size = Vector3(4.2, 1.2, 5.2)
+		cf_box.size = Vector3(4.6, 1.2, 9.2)
 		cf_col.shape = cf_box
 		cf_col.position = Vector3(0.0, -0.6, 0.0)
 		corr_body.add_child(cf_col)
-		for sx: float in [-1.76, 1.76]:
+		for sx: float in [-1.85, 1.85]:
 			var side_col: CollisionShape3D = CollisionShape3D.new()
 			var side_box: BoxShape3D = BoxShape3D.new()
-			side_box.size = Vector3(0.65, 2.6, 5.0)
+			side_box.size = Vector3(0.75, 2.8, 8.6)
 			side_col.shape = side_box
-			side_col.position = Vector3(sx, 1.3, 0.0)
+			side_col.position = Vector3(sx, 1.4, 0.0)
 			corr_body.add_child(side_col)
 		geometry_root.add_child(corr_body)
 
-		# 3. Connected Chamber c+1 (16x16 geometry + collision + props + entry trigger)
+		# 3. Connected Chamber c+1 (24x24 geometry + collision + props + entry trigger)
 		_build_subchamber_geometry(c + 1, z_next, c + 1 == last_idx, torch_col)
 
 
@@ -251,42 +274,51 @@ func _build_subchamber_geometry(chamber_idx: int, z_center: float, is_final: boo
 
 	var floor_col: CollisionShape3D = CollisionShape3D.new()
 	var f_box: BoxShape3D = BoxShape3D.new()
-	f_box.size = Vector3(17.0, 1.2, 17.0)
+	f_box.size = Vector3(25.0, 1.2, 25.0)
 	floor_col.shape = f_box
 	floor_col.position = Vector3(0.0, -0.6, z_center)
 	sub_body.add_child(floor_col)
 
 	# Side walls East/West
-	for sx: float in [-7.5, 7.5]:
+	for sx: float in [-CHAMBER_WALL_HALF, CHAMBER_WALL_HALF]:
 		var w_col: CollisionShape3D = CollisionShape3D.new()
 		var w_box: BoxShape3D = BoxShape3D.new()
-		w_box.size = Vector3(1.0, 2.5, 14.0)
+		w_box.size = Vector3(1.0, 2.5, 22.0)
 		w_col.shape = w_box
 		w_col.position = Vector3(sx, 1.25, z_center)
 		sub_body.add_child(w_col)
 
 	# South half walls (2m opening at X in [-1, 1] connecting to bridge)
-	for sx: float in [-4.5, 4.5]:
+	for sx: float in [-6.5, 6.5]:
 		var s_col: CollisionShape3D = CollisionShape3D.new()
 		var s_box: BoxShape3D = BoxShape3D.new()
-		s_box.size = Vector3(7.0, 2.5, 1.0)
+		s_box.size = Vector3(11.0, 2.5, 1.0)
 		s_col.shape = s_box
-		s_col.position = Vector3(sx, 1.25, z_center + 7.5)
+		s_col.position = Vector3(sx, 1.25, z_center + CHAMBER_WALL_HALF)
 		sub_body.add_child(s_col)
 
 	# North half walls (opening leads to next bridge or final exit portal)
-	for sx: float in [-4.5, 4.5]:
+	for sx: float in [-6.5, 6.5]:
 		var n_col: CollisionShape3D = CollisionShape3D.new()
 		var n_box: BoxShape3D = BoxShape3D.new()
-		n_box.size = Vector3(7.0, 2.5, 1.0)
+		n_box.size = Vector3(11.0, 2.5, 1.0)
 		n_col.shape = n_box
-		n_col.position = Vector3(sx, 1.25, z_center - 7.5)
+		n_col.position = Vector3(sx, 1.25, z_center - CHAMBER_WALL_HALF)
 		sub_body.add_child(n_col)
 
-	# Visual floor tiles & spike traps
-	var trap_slot: Vector2i = Vector2i(5 if chamber_idx % 2 == 1 else -5, -1)
-	for gx: int in [-7, -5, -3, -1, 1, 3, 5, 7]:
-		for gz: int in [-7, -5, -3, -1, 1, 3, 5, 7]:
+	# Exit threshold safety floor pad on final chamber so dashes into exit arch never hit void
+	if is_final:
+		var pad_col: CollisionShape3D = CollisionShape3D.new()
+		var pad_box: BoxShape3D = BoxShape3D.new()
+		pad_box.size = Vector3(4.4, 1.2, 3.2)
+		pad_col.shape = pad_box
+		pad_col.position = Vector3(0.0, -0.6, z_center - CHAMBER_WALL_HALF - 0.8)
+		sub_body.add_child(pad_col)
+
+	# Visual floor tiles & spike traps across 24x24 grid
+	var trap_slot: Vector2i = Vector2i(7 if chamber_idx % 2 == 1 else -7, -1)
+	for gx: int in TILE_GRID_COORDS:
+		for gz: int in TILE_GRID_COORDS:
 			var cell: Vector2i = Vector2i(gx, gz)
 			if cell == trap_slot:
 				var trap: Node3D = SPIKE_TRAP_SCENE.instantiate() as Node3D
@@ -298,35 +330,35 @@ func _build_subchamber_geometry(chamber_idx: int, z_center: float, is_final: boo
 				tile.rotation.y = float(absi(gx * 5 + gz * 11) % 4) * (PI * 0.5)
 				geometry_root.add_child(tile)
 
-	# Corners & Perimeter Walls
+	# Corners & Perimeter Walls (24x24)
 	for spec: Array in [
-		[Vector3(-7.0, 0.0, z_center + 7.0), 0.0],
-		[Vector3(7.0, 0.0, z_center + 7.0), PI * 0.5],
-		[Vector3(7.0, 0.0, z_center - 7.0), PI],
-		[Vector3(-7.0, 0.0, z_center - 7.0), -PI * 0.5],
+		[Vector3(-11.0, 0.0, z_center + 11.0), 0.0],
+		[Vector3(11.0, 0.0, z_center + 11.0), PI * 0.5],
+		[Vector3(11.0, 0.0, z_center - 11.0), PI],
+		[Vector3(-11.0, 0.0, z_center - 11.0), -PI * 0.5],
 	]:
 		var corner: Node3D = WALL_CORNER_GLB.instantiate() as Node3D
 		corner.position = spec[0] as Vector3
 		corner.rotation.y = spec[1] as float
 		geometry_root.add_child(corner)
 
-	for wz: float in [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]:
-		_spawn_wall(geometry_root, Vector3(7.5, 0.0, z_center + wz), PI * 0.5)
-		_spawn_wall(geometry_root, Vector3(-7.5, 0.0, z_center + wz), -PI * 0.5)
-	for wx: float in [-5.0, -3.0, 3.0, 5.0]:
-		_spawn_wall(geometry_root, Vector3(wx, 0.0, z_center + 7.5), 0.0)
-		_spawn_wall(geometry_root, Vector3(wx, 0.0, z_center - 7.5), PI)
+	for wz: float in [-9.0, -7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0, 9.0]:
+		_spawn_wall(geometry_root, Vector3(CHAMBER_WALL_HALF, 0.0, z_center + wz), PI * 0.5)
+		_spawn_wall(geometry_root, Vector3(-CHAMBER_WALL_HALF, 0.0, z_center + wz), -PI * 0.5)
+	for wx: float in [-9.0, -7.0, -5.0, -3.0, 3.0, 5.0, 7.0, 9.0]:
+		_spawn_wall(geometry_root, Vector3(wx, 0.0, z_center + CHAMBER_WALL_HALF), 0.0)
+		_spawn_wall(geometry_root, Vector3(wx, 0.0, z_center - CHAMBER_WALL_HALF), PI)
 	for wx: float in [-1.5, 1.5]:
-		for z_face: Array in [[z_center + 7.5, 0.0], [z_center - 7.5, PI]]:
+		for z_face: Array in [[z_center + CHAMBER_WALL_HALF, 0.0], [z_center - CHAMBER_WALL_HALF, PI]]:
 			var hw: Node3D = WALL_STRAIGHT_GLB.instantiate() as Node3D
 			hw.position = Vector3(wx, 0.0, z_face[0] as float)
 			hw.rotation.y = z_face[1] as float
 			hw.scale = Vector3(0.5, 1.0, 1.0)
 			geometry_root.add_child(hw)
 
-	# Cover pillars in alternating chambers
+	# Cover pillars in alternating chambers (spaced wide so ambient props have ample room)
 	if not is_final or chamber_idx % 2 == 1:
-		for px: float in [-4.0, 4.0]:
+		for px: float in [-6.2, 6.2]:
 			var p_col: CollisionShape3D = CollisionShape3D.new()
 			var p_box: BoxShape3D = BoxShape3D.new()
 			p_box.size = Vector3(1.0, 2.5, 1.0)
@@ -338,27 +370,28 @@ func _build_subchamber_geometry(chamber_idx: int, z_center: float, is_final: boo
 			geometry_root.add_child(p_vis)
 
 	# Biome Torches inside subchamber
-	for side_x: float in [-6.95, 6.95]:
-		var sconce: Node3D = TORCH_SCONCE_GLB.instantiate() as Node3D
-		var inward_x: float = 1.0 if side_x < 0.0 else -1.0
-		sconce.position = Vector3(side_x, 1.9, z_center - 2.0)
-		sconce.rotation.y = -PI * 0.5 if inward_x > 0.0 else PI * 0.5
-		geometry_root.add_child(sconce)
-		var l_node: OmniLight3D = OmniLight3D.new()
-		l_node.position = Vector3(side_x + inward_x * 0.45, 2.45, z_center - 2.0)
-		l_node.light_color = torch_col
-		l_node.light_energy = 1.65
-		l_node.omni_range = 8.0
-		geometry_root.add_child(l_node)
+	for side_x: float in [-10.85, 10.85]:
+		for tz: float in [-4.5, 4.5]:
+			var sconce: Node3D = TORCH_SCONCE_GLB.instantiate() as Node3D
+			var inward_x: float = 1.0 if side_x < 0.0 else -1.0
+			sconce.position = Vector3(side_x, 1.9, z_center + tz)
+			sconce.rotation.y = -PI * 0.5 if inward_x > 0.0 else PI * 0.5
+			geometry_root.add_child(sconce)
+			var l_node: OmniLight3D = OmniLight3D.new()
+			l_node.position = Vector3(side_x + inward_x * 0.45, 2.45, z_center + tz)
+			l_node.light_color = torch_col
+			l_node.light_energy = 2.4
+			l_node.omni_range = 13.5
+			geometry_root.add_child(l_node)
 
 	# Trigger Area when player crosses bridge into this chamber
 	var trig: Area3D = Area3D.new()
 	trig.collision_layer = 32
 	trig.collision_mask = 2
-	trig.position = Vector3(0.0, 1.0, z_center + 5.8)
+	trig.position = Vector3(0.0, 1.0, z_center + 9.2)
 	var trig_col: CollisionShape3D = CollisionShape3D.new()
 	var trig_box: BoxShape3D = BoxShape3D.new()
-	trig_box.size = Vector3(5.0, 2.2, 3.2)
+	trig_box.size = Vector3(6.5, 2.4, 3.6)
 	trig_col.shape = trig_box
 	trig.add_child(trig_col)
 	geometry_root.add_child(trig)
@@ -370,13 +403,15 @@ func _build_subchamber_geometry(chamber_idx: int, z_center: float, is_final: boo
 
 func _spawn_chamber_destructibles(z_center: float) -> void:
 	var slots: Array[Vector3] = [
-		Vector3(-5.8, 0.0, z_center + 4.8),
-		Vector3(5.8, 0.0, z_center + 4.8),
-		Vector3(-5.8, 0.0, z_center - 5.2),
-		Vector3(5.8, 0.0, z_center - 5.2),
+		Vector3(-8.4, 0.0, z_center + 7.2),
+		Vector3(8.4, 0.0, z_center + 7.2),
+		Vector3(-8.4, 0.0, z_center - 7.4),
+		Vector3(8.4, 0.0, z_center - 7.4),
+		Vector3(-9.2, 0.0, z_center + 0.8),
+		Vector3(9.2, 0.0, z_center + 0.8),
 	]
 	slots.shuffle()
-	var count: int = randi_range(2, 4)
+	var count: int = randi_range(3, 5)
 	for i: int in range(count):
 		var prop: DestructibleProp = DESTRUCTIBLE_SCENE.instantiate() as DestructibleProp
 		add_child(prop)
@@ -386,25 +421,32 @@ func _spawn_chamber_destructibles(z_center: float) -> void:
 
 func _spawn_boss_encounter(depth: int, biome: Dictionary, markers: Array[Marker3D]) -> void:
 	var boss_name: String = biome["boss_name"] as String
-	var boss_scene: PackedScene = BOSS_DREADLORD_SCENE if GameManager.is_final_boss_floor(depth) else BOSS_WARDEN_SCENE
-	var boss: Enemy = _spawn_enemy_instance(boss_scene, Vector3(0.0, 0.1, -3.4), depth, 0, boss_name, false)
+	var act_num: int = clampi(int(biome.get("act", 1)), 1, 5)
+	var boss_scene: PackedScene = BOSS_WARDEN_SCENE
+	var add_pool: Array[PackedScene] = [ENEMY_IRON_HALBERDIER_SCENE, ENEMY_ARCHER_SCENE]
+	match act_num:
+		2:
+			boss_scene = BOSS_OSSUARY_LORD_SCENE
+			add_pool = [ENEMY_PLAGUE_ZOMBIE_SCENE, ENEMY_BLIGHT_SPITTER_SCENE]
+		3:
+			boss_scene = BOSS_ASH_WARDEN_SCENE
+			add_pool = [ENEMY_EMBER_KNIGHT_SCENE, ENEMY_PYRE_ACOLYTE_SCENE]
+		4:
+			boss_scene = BOSS_CRIMSON_EXECUTIONER_SCENE
+			add_pool = [ENEMY_BLOOD_CULTIST_SCENE, ENEMY_CRIMSON_VAMPIRE_SCENE]
+		5:
+			boss_scene = BOSS_DREADLORD_SCENE
+			add_pool = [ENEMY_VOID_SENTINEL_SCENE, ENEMY_SHADOW_STALKER_SCENE]
+		_:
+			boss_scene = BOSS_WARDEN_SCENE
+			add_pool = [ENEMY_IRON_HALBERDIER_SCENE, ENEMY_ARCHER_SCENE]
 
-	var add_pool: Array[PackedScene] = [ENEMY_SKELETON_SCENE]
-	if depth >= 50:
-		add_pool = [ENEMY_WRAITH_SCENE, ENEMY_WRAITH_SCENE]
-	elif depth >= 40:
-		add_pool = [ENEMY_BRUTE_SCENE, ENEMY_NECRO_SCENE]
-	elif depth >= 30:
-		add_pool = [ENEMY_WRAITH_SCENE, ENEMY_ARCHER_SCENE]
-	elif depth >= 20:
-		add_pool = [ENEMY_ARCHER_SCENE, ENEMY_NECRO_SCENE]
-	else:
-		add_pool = [ENEMY_SKELETON_SCENE, ENEMY_ARCHER_SCENE]
+	var boss: Enemy = _spawn_enemy_instance(boss_scene, Vector3(0.0, 0.1, -6.2), depth, 0, boss_name, false)
 
 	for i: int in range(mini(add_pool.size(), markers.size())):
 		var pos: Vector3 = markers[i].global_position
-		if pos.distance_to(boss.global_position) < 2.0:
-			pos.x = -4.2 if i == 0 else 4.2
+		if pos.distance_to(boss.global_position) < 2.6:
+			pos = Vector3(-6.4 if i == 0 else 6.4, 0.1, -5.0)
 		_spawn_enemy_instance(add_pool[i], pos, depth, 0)
 
 	GameManager.banner_requested.emit("PISO %d — JEFE: %s" % [depth, boss_name], "Derrota al Guardián para reclamar el Cofre Real")
@@ -412,9 +454,9 @@ func _spawn_boss_encounter(depth: int, biome: Dictionary, markers: Array[Marker3
 
 func _spawn_regular_chamber_wave(depth: int, chamber_idx: int, markers: Array[Marker3D]) -> void:
 	var z_off: float = -CHAMBER_SPACING_Z * float(chamber_idx)
-	var base_count: int = clampi(3 + int(depth / 10), 3, 5)
+	var base_count: int = clampi(3 + int(depth / 10), 3, 6)
 	if chamber_idx == total_chambers - 1 and total_chambers > 1:
-		base_count = mini(base_count + 1, 5)
+		base_count = mini(base_count + 1, 6)
 	var pool: Array[PackedScene] = _get_enemy_pool_for_depth(depth)
 
 	var elite_idx: int = -1
@@ -423,11 +465,12 @@ func _spawn_regular_chamber_wave(depth: int, chamber_idx: int, markers: Array[Ma
 		elite_idx = base_count - 1
 
 	var spawn_offsets: Array[Vector3] = [
-		Vector3(-4.2, 0.1, z_off - 3.6),
-		Vector3(4.2, 0.1, z_off - 3.6),
-		Vector3(0.0, 0.1, z_off - 4.5),
-		Vector3(-4.8, 0.1, z_off + 1.2),
-		Vector3(4.8, 0.1, z_off + 1.2),
+		Vector3(-6.8, 0.1, z_off - 6.2),
+		Vector3(6.8, 0.1, z_off - 6.2),
+		Vector3(0.0, 0.1, z_off - 7.8),
+		Vector3(-7.4, 0.1, z_off + 1.8),
+		Vector3(7.4, 0.1, z_off + 1.8),
+		Vector3(0.0, 0.1, z_off - 2.4),
 	]
 	if chamber_idx == 0 and markers.size() >= base_count:
 		for i: int in range(base_count):
@@ -440,16 +483,25 @@ func _spawn_regular_chamber_wave(depth: int, chamber_idx: int, markers: Array[Ma
 
 
 func _get_enemy_pool_for_depth(depth: int) -> Array[PackedScene]:
-	if depth <= 2:
-		return [ENEMY_SKELETON_SCENE]
-	elif depth <= 10:
-		return [ENEMY_SKELETON_SCENE, ENEMY_SKELETON_SCENE, ENEMY_ARCHER_SCENE]
-	elif depth <= 15:
-		return [ENEMY_SKELETON_SCENE, ENEMY_ARCHER_SCENE, ENEMY_NECRO_SCENE]
-	elif depth <= 25:
-		return [ENEMY_SKELETON_SCENE, ENEMY_ARCHER_SCENE, ENEMY_NECRO_SCENE, ENEMY_BRUTE_SCENE]
-	else:
-		return [ENEMY_SKELETON_SCENE, ENEMY_ARCHER_SCENE, ENEMY_NECRO_SCENE, ENEMY_BRUTE_SCENE, ENEMY_WRAITH_SCENE, ENEMY_WRAITH_SCENE]
+	var act_num: int = clampi((depth - 1) / 10 + 1, 1, 5)
+	var pool: Array[PackedScene] = []
+	match act_num:
+		1:
+			if depth <= 2:
+				pool = [ENEMY_SKELETON_SCENE, ENEMY_CRYPT_HOUND_SCENE]
+			else:
+				pool = [ENEMY_SKELETON_SCENE, ENEMY_CRYPT_HOUND_SCENE, ENEMY_ARCHER_SCENE, ENEMY_IRON_HALBERDIER_SCENE, ENEMY_JAILER_ACOLYTE_SCENE]
+		2:
+			pool = [ENEMY_PLAGUE_ZOMBIE_SCENE, ENEMY_BLIGHT_SPITTER_SCENE, ENEMY_PLAGUE_PRIEST_SCENE, ENEMY_NECRO_SCENE, ENEMY_CRYPT_HOUND_SCENE]
+		3:
+			pool = [ENEMY_EMBER_KNIGHT_SCENE, ENEMY_PYRE_ACOLYTE_SCENE, ENEMY_CINDER_GOLEM_SCENE, ENEMY_BRUTE_SCENE, ENEMY_ARCHER_SCENE]
+		4:
+			pool = [ENEMY_BLOOD_CULTIST_SCENE, ENEMY_CRIMSON_VAMPIRE_SCENE, ENEMY_FLESH_ABOMINATION_SCENE, ENEMY_WRAITH_SCENE, ENEMY_NECRO_SCENE]
+		_:
+			pool = [ENEMY_VOID_SENTINEL_SCENE, ENEMY_ABYSS_MAGE_SCENE, ENEMY_SHADOW_STALKER_SCENE, ENEMY_WRAITH_SCENE, ENEMY_CRIMSON_VAMPIRE_SCENE]
+	if GameManager.nightmare_mode and not (ENEMY_SHADOW_STALKER_SCENE in pool):
+		pool.append(ENEMY_SHADOW_STALKER_SCENE)
+	return pool
 
 
 func _spawn_enemy_instance(scene: PackedScene, pos: Vector3, depth: int, chamber_idx: int, boss_name_override: String = "", make_elite: bool = false) -> Enemy:
@@ -471,13 +523,20 @@ func _on_enemy_summon_requested(spawn_pos: Vector3) -> void:
 		return
 	var c_idx: int = clampi(current_chamber - 1, 0, maxi(total_chambers - 1, 0))
 	var z_off: float = -CHAMBER_SPACING_Z * float(c_idx)
-	var clamped: Vector3 = Vector3(clampf(spawn_pos.x, -5.8, 5.8), 0.1, clampf(spawn_pos.z, z_off - 5.8, z_off + 5.8))
-	var summoned: Enemy = _spawn_enemy_instance(ENEMY_SKELETON_SCENE, clamped, _current_depth, c_idx)
+	var clamped: Vector3 = Vector3(clampf(spawn_pos.x, -8.8, 8.8), 0.1, clampf(spawn_pos.z, z_off - 8.8, z_off + 8.8))
+	var act_num: int = clampi((_current_depth - 1) / 10 + 1, 1, 5)
+	var summon_scene: PackedScene = ENEMY_SKELETON_SCENE
+	match act_num:
+		2: summon_scene = ENEMY_PLAGUE_ZOMBIE_SCENE
+		3: summon_scene = ENEMY_EMBER_KNIGHT_SCENE
+		4: summon_scene = ENEMY_BLOOD_CULTIST_SCENE
+		5: summon_scene = ENEMY_SHADOW_STALKER_SCENE
+	var summoned: Enemy = _spawn_enemy_instance(summon_scene, clamped, _current_depth, c_idx)
 	summoned.activate()
 	GameManager.set_enemies_remaining(_alive_enemies.size())
 
 
-func _spawn_blood_shrine(pos: Vector3 = Vector3(-4.2, 0.0, 4.4)) -> void:
+func _spawn_blood_shrine(pos: Vector3 = Vector3(-6.4, 0.0, 6.4)) -> void:
 	var shrine: Node3D = BLOOD_SHRINE_SCENE.instantiate() as Node3D
 	add_child(shrine)
 	shrine.position = pos
@@ -486,13 +545,13 @@ func _spawn_blood_shrine(pos: Vector3 = Vector3(-4.2, 0.0, 4.4)) -> void:
 func _spawn_biome_hazards(depth: int, z_off: float, chamber_idx: int) -> void:
 	var act_num: int = clampi((depth - 1) / 10 + 1, 1, 5)
 	if act_num == 2:
-		for spec: Array in [[Vector3(-3.2, 0.0, z_off - 2.6), 0.0], [Vector3(3.2, 0.0, z_off + 2.0), 2.1]]:
+		for spec: Array in [[Vector3(-4.8, 0.0, z_off - 4.0), 0.0], [Vector3(4.8, 0.0, z_off + 3.4), 2.1]]:
 			var hz: BiomeHazard = BiomeHazard.new()
 			add_child(hz)
 			hz.global_position = spec[0] as Vector3
 			hz.configure("poison_vent", depth, float(spec[1]))
 	elif act_num == 3:
-		for spec: Array in [[Vector3(-3.2, 0.0, z_off + 2.0), 0.6], [Vector3(3.2, 0.0, z_off - 2.6), 2.5]]:
+		for spec: Array in [[Vector3(-4.8, 0.0, z_off + 3.4), 0.6], [Vector3(4.8, 0.0, z_off - 4.0), 2.5]]:
 			var hz: BiomeHazard = BiomeHazard.new()
 			add_child(hz)
 			hz.global_position = spec[0] as Vector3
@@ -500,19 +559,19 @@ func _spawn_biome_hazards(depth: int, z_off: float, chamber_idx: int) -> void:
 	elif act_num == 4:
 		var totem: BloodTotem = BloodTotem.new()
 		add_child(totem)
-		totem.global_position = Vector3(-2.6 if chamber_idx % 2 == 0 else 2.6, 0.0, z_off - 1.8)
+		totem.global_position = Vector3(-4.4 if chamber_idx % 2 == 0 else 4.4, 0.0, z_off - 3.0)
 		totem.configure(depth)
 	elif act_num == 5:
 		var ob: BiomeHazard = BiomeHazard.new()
 		add_child(ob)
-		ob.global_position = Vector3(4.6 if chamber_idx % 2 == 0 else -4.6, 0.0, z_off - 2.8)
+		ob.global_position = Vector3(6.8 if chamber_idx % 2 == 0 else -6.8, 0.0, z_off - 4.4)
 		ob.configure("void_obelisk", depth, 0.8)
 
 	# Nightmare Mode adds an active Void Obelisk pressure hazard in any combat act!
 	if GameManager.nightmare_mode and act_num < 5 and chamber_idx == total_chambers - 1:
 		var nm_ob: BiomeHazard = BiomeHazard.new()
 		add_child(nm_ob)
-		nm_ob.global_position = Vector3(-4.6, 0.0, z_off - 2.8)
+		nm_ob.global_position = Vector3(-6.8, 0.0, z_off - 4.4)
 		nm_ob.configure("void_obelisk", depth, 1.4)
 
 
@@ -694,7 +753,7 @@ func _apply_modular_glb_assets() -> void:
 
 	var trap_slots: Array[Vector2i] = _get_trap_grid_slots()
 
-	var tile_coords: Array[int] = [-7, -5, -3, -1, 1, 3, 5, 7]
+	var tile_coords: Array[int] = TILE_GRID_COORDS
 	for gx: int in tile_coords:
 		for gz: int in tile_coords:
 			var cell: Vector2i = Vector2i(gx, gz)
@@ -710,10 +769,10 @@ func _apply_modular_glb_assets() -> void:
 				visuals.add_child(tile)
 
 	var corner_specs: Array[Array] = [
-		[Vector3(-7.0, 0.0, 7.0), 0.0],
-		[Vector3(7.0, 0.0, 7.0), PI * 0.5],
-		[Vector3(7.0, 0.0, -7.0), PI],
-		[Vector3(-7.0, 0.0, -7.0), -PI * 0.5],
+		[Vector3(-11.0, 0.0, 11.0), 0.0],
+		[Vector3(11.0, 0.0, 11.0), PI * 0.5],
+		[Vector3(11.0, 0.0, -11.0), PI],
+		[Vector3(-11.0, 0.0, -11.0), -PI * 0.5],
 	]
 	for spec: Array in corner_specs:
 		var corner: Node3D = WALL_CORNER_GLB.instantiate() as Node3D
@@ -721,19 +780,31 @@ func _apply_modular_glb_assets() -> void:
 		corner.rotation.y = spec[1] as float
 		visuals.add_child(corner)
 
-	for wx: float in [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]:
-		_spawn_wall(visuals, Vector3(wx, 0.0, 7.5), 0.0)
-	for wz: float in [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]:
-		_spawn_wall(visuals, Vector3(7.5, 0.0, wz), PI * 0.5)
-		_spawn_wall(visuals, Vector3(-7.5, 0.0, wz), -PI * 0.5)
-	for wx: float in [-5.0, -3.0, 3.0, 5.0]:
-		_spawn_wall(visuals, Vector3(wx, 0.0, -7.5), PI)
+	for wx: float in [-9.0, -7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0, 9.0]:
+		_spawn_wall(visuals, Vector3(wx, 0.0, CHAMBER_WALL_HALF), 0.0)
+	for wz: float in [-9.0, -7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0, 9.0]:
+		_spawn_wall(visuals, Vector3(CHAMBER_WALL_HALF, 0.0, wz), PI * 0.5)
+		_spawn_wall(visuals, Vector3(-CHAMBER_WALL_HALF, 0.0, wz), -PI * 0.5)
+	for wx: float in [-9.0, -7.0, -5.0, -3.0, 3.0, 5.0, 7.0, 9.0]:
+		_spawn_wall(visuals, Vector3(wx, 0.0, -CHAMBER_WALL_HALF), PI)
 	for wx: float in [-1.5, 1.5]:
 		var half_wall: Node3D = WALL_STRAIGHT_GLB.instantiate() as Node3D
-		half_wall.position = Vector3(wx, 0.0, -7.5)
+		half_wall.position = Vector3(wx, 0.0, -CHAMBER_WALL_HALF)
 		half_wall.rotation.y = PI
 		half_wall.scale = Vector3(0.5, 1.0, 1.0)
 		visuals.add_child(half_wall)
+
+	# Safety floor collision pad under ExitDoor archway (prevents void falls when dashing toward exit)
+	var exit_pad_body: StaticBody3D = StaticBody3D.new()
+	exit_pad_body.collision_layer = 1
+	exit_pad_body.collision_mask = 0
+	var exit_pad_col: CollisionShape3D = CollisionShape3D.new()
+	var exit_pad_box: BoxShape3D = BoxShape3D.new()
+	exit_pad_box.size = Vector3(4.4, 1.2, 3.2)
+	exit_pad_col.shape = exit_pad_box
+	exit_pad_col.position = Vector3(0.0, -0.6, -CHAMBER_WALL_HALF - 0.8)
+	exit_pad_body.add_child(exit_pad_col)
+	visuals.add_child(exit_pad_body)
 
 	for node_name: String in ["ArchLeft", "ArchRight", "ArchTop"]:
 		var placeholder_arch: Node = exit_door_root.get_node_or_null(node_name)

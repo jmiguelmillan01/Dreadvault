@@ -47,13 +47,13 @@ func start_room(depth: int, player_ref: Player) -> void:
 func _spawn_shop_expansion_props() -> void:
 	# 1) Estantería de Artilugios y Alquimia (flanco derecho del Mercader)
 	var alc_root: Node3D = _load_or_build_prop(ALCHEMY_RACK_PATH, _build_placeholder_alchemy_rack)
-	alc_root.position = Vector3(4.65, 0.0, -2.55)
+	alc_root.position = Vector3(5.85, 0.0, -3.25)
 	alc_root.rotation_degrees.y = -32.0
 	add_child(alc_root)
 
 	# 2) Expositor de Espadas del Mercader (flanco izquierdo-norte del puesto)
 	var weap_root: Node3D = _load_or_build_prop(WEAPON_RACK_PATH, _build_placeholder_weapon_rack)
-	weap_root.position = Vector3(4.95, 0.0, 0.25)
+	weap_root.position = Vector3(6.25, 0.0, 0.35)
 	weap_root.rotation_degrees.y = -72.0
 	add_child(weap_root)
 

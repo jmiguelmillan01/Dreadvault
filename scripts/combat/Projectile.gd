@@ -30,66 +30,53 @@ func configure(dir: Vector3, speed: float, damage: float, style: String = "arrow
 	rotation.y = atan2(-_direction.x, -_direction.z)
 
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	match style:
-		"storm_arc":
-			var arc_box: BoxMesh = BoxMesh.new()
-			arc_box.size = Vector3(1.55, 0.14, 0.34)
-			mesh_instance.mesh = arc_box
-			_lifetime = 0.72
-			_trail_color = Color(0.72, 0.34, 1.0, 0.95)
-			mat.albedo_color = Color(0.76, 0.38, 1.0, 1.0)
-			mat.emission_enabled = true
-			mat.emission = Color(0.68, 0.24, 1.0, 1.0)
-			mat.emission_energy_multiplier = 3.0
-			light_3d.light_color = Color(0.72, 0.34, 1.0, 1.0)
-			light_3d.light_energy = 2.0
-		"arrow":
-			var box: BoxMesh = BoxMesh.new()
-			box.size = Vector3(0.08, 0.08, 0.75)
-			mesh_instance.mesh = box
-			_trail_color = Color(0.48, 0.96, 0.56, 0.9)
-			mat.albedo_color = Color(0.75, 0.56, 0.34, 1.0)
-			mat.emission_enabled = true
-			mat.emission = Color(0.42, 0.95, 0.52, 1.0)
-			mat.emission_energy_multiplier = 0.8
-			light_3d.light_color = Color(0.42, 0.95, 0.52, 1.0)
-			light_3d.light_energy = 0.7
-		"spectral_orb":
-			var sph: SphereMesh = SphereMesh.new()
-			sph.radius = 0.24
-			sph.height = 0.48
-			mesh_instance.mesh = sph
-			_trail_color = Color(0.28, 0.98, 0.48, 0.95)
-			mat.albedo_color = Color(0.32, 0.98, 0.48, 1.0)
-			mat.emission_enabled = true
-			mat.emission = Color(0.24, 0.98, 0.44, 1.0)
-			mat.emission_energy_multiplier = 2.8
-			light_3d.light_color = Color(0.28, 0.98, 0.48, 1.0)
-			light_3d.light_energy = 1.8
-		"warden_flame":
-			var sph: SphereMesh = SphereMesh.new()
-			sph.radius = 0.28
-			sph.height = 0.56
-			mesh_instance.mesh = sph
-			_trail_color = Color(1.0, 0.52, 0.14, 0.95)
-			mat.albedo_color = Color(1.0, 0.52, 0.12, 1.0)
-			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.46, 0.08, 1.0)
-			mat.emission_energy_multiplier = 3.2
-			light_3d.light_color = Color(1.0, 0.50, 0.14, 1.0)
-			light_3d.light_energy = 2.2
-		_:  # "dread_crimson"
-			var sph: SphereMesh = SphereMesh.new()
-			sph.radius = 0.30
-			sph.height = 0.60
-			mesh_instance.mesh = sph
-			_trail_color = Color(1.0, 0.14, 0.18, 0.95)
-			mat.albedo_color = Color(0.95, 0.10, 0.14, 1.0)
-			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.08, 0.12, 1.0)
-			mat.emission_energy_multiplier = 3.4
-			light_3d.light_color = Color(1.0, 0.12, 0.16, 1.0)
-			light_3d.light_energy = 2.4
+	var sphere_styles: Dictionary = {
+		"spectral_orb": {"r": 0.24, "c": Color(0.32, 0.98, 0.48, 1.0), "e": 2.8, "le": 1.8},
+		"poison_glob":  {"r": 0.24, "c": Color(0.34, 0.96, 0.28, 1.0), "e": 2.8, "le": 1.8},
+		"warden_flame": {"r": 0.28, "c": Color(1.0, 0.52, 0.12, 1.0), "e": 3.2, "le": 2.2},
+		"ash_orb":      {"r": 0.22, "c": Color(1.0, 0.46, 0.10, 1.0), "e": 3.0, "le": 1.9},
+		"blood_bolt":   {"r": 0.23, "c": Color(0.96, 0.14, 0.22, 1.0), "e": 3.0, "le": 2.0},
+		"void_bolt":    {"r": 0.25, "c": Color(0.72, 0.34, 1.0, 1.0),  "e": 3.1, "le": 2.1},
+		"dread_crimson":{"r": 0.30, "c": Color(0.95, 0.10, 0.14, 1.0), "e": 3.4, "le": 2.4},
+	}
+	if style == "storm_arc":
+		var arc_box: BoxMesh = BoxMesh.new()
+		arc_box.size = Vector3(1.55, 0.14, 0.34)
+		mesh_instance.mesh = arc_box
+		_lifetime = 0.72
+		_trail_color = Color(0.72, 0.34, 1.0, 0.95)
+		mat.albedo_color = Color(0.76, 0.38, 1.0, 1.0)
+		mat.emission_enabled = true
+		mat.emission = Color(0.68, 0.24, 1.0, 1.0)
+		mat.emission_energy_multiplier = 3.0
+		light_3d.light_color = Color(0.72, 0.34, 1.0, 1.0)
+		light_3d.light_energy = 2.0
+	elif style == "arrow":
+		var box: BoxMesh = BoxMesh.new()
+		box.size = Vector3(0.08, 0.08, 0.75)
+		mesh_instance.mesh = box
+		_trail_color = Color(0.48, 0.96, 0.56, 0.9)
+		mat.albedo_color = Color(0.75, 0.56, 0.34, 1.0)
+		mat.emission_enabled = true
+		mat.emission = Color(0.42, 0.95, 0.52, 1.0)
+		mat.emission_energy_multiplier = 0.8
+		light_3d.light_color = Color(0.42, 0.95, 0.52, 1.0)
+		light_3d.light_energy = 0.7
+	else:
+		var spec: Dictionary = sphere_styles.get(style, sphere_styles["dread_crimson"]) as Dictionary
+		var r: float = float(spec["r"])
+		var col: Color = spec["c"] as Color
+		var sph: SphereMesh = SphereMesh.new()
+		sph.radius = r
+		sph.height = r * 2.0
+		mesh_instance.mesh = sph
+		_trail_color = Color(col.r, col.g, col.b, 0.95)
+		mat.albedo_color = col
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = float(spec["e"])
+		light_3d.light_color = col
+		light_3d.light_energy = float(spec["le"])
 
 	mesh_instance.material_override = mat
 

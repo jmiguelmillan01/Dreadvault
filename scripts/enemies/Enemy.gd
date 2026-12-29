@@ -102,7 +102,8 @@ func _ready() -> void:
 
 	var shadow: ContactShadow = ContactShadow.new()
 	add_child(shadow)
-	shadow.setup(_tilt_pivot if _tilt_pivot != null else _model_node, 1.05 if is_boss else (0.80 if archetype == "brute" else 0.58))
+	var heavy_shadow: bool = archetype in ["brute", "cinder_golem", "flesh_abomination", "plague_zombie"]
+	shadow.setup(_tilt_pivot if _tilt_pivot != null else _model_node, 1.05 if is_boss else (0.82 if heavy_shadow else 0.58))
 
 	_flash_material = StandardMaterial3D.new()
 	_flash_material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
@@ -173,6 +174,171 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_windup_duration = 0.34
 			_attack_duration = 0.20
 			_cooldown_duration = 0.52
+		"crypt_hound":
+			max_health = 38.0 * hp_scale
+			attack_damage = 11.0 * dmg_scale
+			move_speed = 5.3 + minf(f * 0.05, 1.8)
+			base_xp = 18
+			_attack_range = 2.05
+			_hit_range = 2.35
+			_windup_duration = 0.28
+			_attack_duration = 0.16
+			_cooldown_duration = 0.48
+		"iron_halberdier":
+			max_health = 82.0 * hp_scale
+			attack_damage = 15.0 * dmg_scale
+			move_speed = 3.0 + minf(f * 0.03, 1.1)
+			base_xp = 24
+			_attack_range = 2.55
+			_hit_range = 2.90
+			_windup_duration = 0.44
+			_attack_duration = 0.20
+			_cooldown_duration = 0.72
+			_knockback_resist = 0.45
+		"jailer_acolyte":
+			max_health = 70.0 * hp_scale
+			attack_damage = 14.0 * dmg_scale
+			move_speed = 3.25 + minf(f * 0.03, 1.2)
+			base_xp = 22
+			_attack_range = 2.15
+			_hit_range = 2.45
+			_windup_duration = 0.44
+			_attack_duration = 0.20
+			_cooldown_duration = 0.68
+			_knockback_resist = 0.65
+		"plague_zombie":
+			max_health = 96.0 * hp_scale
+			attack_damage = 15.5 * dmg_scale
+			move_speed = 2.75 + minf(f * 0.03, 1.1)
+			base_xp = 28
+			_attack_range = 2.2
+			_hit_range = 2.55
+			_aoe_radius = 2.6
+			_windup_duration = 0.56
+			_attack_duration = 0.22
+			_cooldown_duration = 0.88
+			_knockback_resist = 0.35
+		"blight_spitter":
+			max_health = 46.0 * hp_scale
+			attack_damage = 11.5 * dmg_scale
+			move_speed = 3.4 + minf(f * 0.04, 1.2)
+			base_xp = 22
+			_is_ranged = true
+			_attack_range = 9.2
+			_preferred_min_dist = 4.8
+			_windup_duration = 0.52
+			_attack_duration = 0.18
+			_cooldown_duration = 1.06
+		"plague_priest":
+			max_health = 68.0 * hp_scale
+			attack_damage = 13.5 * dmg_scale
+			move_speed = 2.8 + minf(f * 0.03, 1.0)
+			base_xp = 28
+			_is_ranged = true
+			_attack_range = 9.6
+			_preferred_min_dist = 5.4
+			_windup_duration = 0.48
+			_attack_duration = 0.22
+			_cooldown_duration = 1.30
+		"ember_knight":
+			max_health = 78.0 * hp_scale
+			attack_damage = 16.0 * dmg_scale
+			move_speed = 3.8 + minf(f * 0.04, 1.4)
+			base_xp = 28
+			_attack_range = 2.15
+			_hit_range = 2.45
+			_windup_duration = 0.34
+			_attack_duration = 0.18
+			_cooldown_duration = 0.56
+			_knockback_resist = 0.55
+		"pyre_acolyte":
+			max_health = 62.0 * hp_scale
+			attack_damage = 14.0 * dmg_scale
+			move_speed = 3.0 + minf(f * 0.03, 1.1)
+			base_xp = 26
+			_is_ranged = true
+			_attack_range = 9.8
+			_preferred_min_dist = 5.2
+			_windup_duration = 0.46
+			_attack_duration = 0.20
+			_cooldown_duration = 1.18
+		"cinder_golem":
+			max_health = 136.0 * hp_scale
+			attack_damage = 20.0 * dmg_scale
+			move_speed = 2.45 + minf(f * 0.03, 1.0)
+			base_xp = 42
+			_attack_range = 2.65
+			_hit_range = 3.35
+			_aoe_radius = 3.35
+			_windup_duration = 0.64
+			_attack_duration = 0.24
+			_cooldown_duration = 1.02
+			_knockback_resist = 0.20
+		"blood_cultist":
+			max_health = 48.0 * hp_scale
+			attack_damage = 14.0 * dmg_scale
+			move_speed = 4.45 + minf(f * 0.04, 1.6)
+			base_xp = 24
+			_attack_range = 1.95
+			_hit_range = 2.25
+			_windup_duration = 0.30
+			_attack_duration = 0.16
+			_cooldown_duration = 0.50
+		"crimson_vampire":
+			max_health = 76.0 * hp_scale
+			attack_damage = 16.5 * dmg_scale
+			move_speed = 4.35 + minf(f * 0.04, 1.5)
+			base_xp = 32
+			_attack_range = 2.25
+			_hit_range = 2.55
+			_windup_duration = 0.32
+			_attack_duration = 0.18
+			_cooldown_duration = 0.54
+			_knockback_resist = 0.65
+		"flesh_abomination":
+			max_health = 142.0 * hp_scale
+			attack_damage = 21.0 * dmg_scale
+			move_speed = 2.55 + minf(f * 0.03, 1.0)
+			base_xp = 44
+			_attack_range = 2.7
+			_hit_range = 3.4
+			_aoe_radius = 3.4
+			_windup_duration = 0.62
+			_attack_duration = 0.24
+			_cooldown_duration = 0.96
+			_knockback_resist = 0.18
+		"void_sentinel":
+			max_health = 104.0 * hp_scale
+			attack_damage = 18.0 * dmg_scale
+			move_speed = 3.4 + minf(f * 0.03, 1.2)
+			base_xp = 36
+			_attack_range = 2.65
+			_hit_range = 2.95
+			_windup_duration = 0.40
+			_attack_duration = 0.20
+			_cooldown_duration = 0.66
+			_knockback_resist = 0.35
+		"abyss_mage":
+			max_health = 74.0 * hp_scale
+			attack_damage = 15.5 * dmg_scale
+			move_speed = 3.0 + minf(f * 0.03, 1.1)
+			base_xp = 34
+			_is_ranged = true
+			_attack_range = 10.2
+			_preferred_min_dist = 5.4
+			_windup_duration = 0.45
+			_attack_duration = 0.22
+			_cooldown_duration = 1.16
+		"shadow_stalker":
+			max_health = 66.0 * hp_scale
+			attack_damage = 17.0 * dmg_scale
+			move_speed = 5.2 + minf(f * 0.05, 1.8)
+			base_xp = 36
+			_attack_range = 2.5
+			_hit_range = 2.8
+			_windup_duration = 0.31
+			_attack_duration = 0.18
+			_cooldown_duration = 0.48
 		"boss_warden":
 			is_boss = true
 			var boss_act: float = float(maxi((eff_depth - 1) / 10, 0))
@@ -187,6 +353,48 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_attack_duration = 0.24
 			_cooldown_duration = 0.82
 			_knockback_resist = 0.15
+		"boss_ossuary_lord":
+			is_boss = true
+			var os_act: float = float(maxi((eff_depth - 1) / 10, 0))
+			max_health = 520.0 + f * 52.0 + pow(os_act, 1.45) * 280.0
+			attack_damage = 22.5 * dmg_scale
+			move_speed = 3.55 + minf(f * 0.03, 1.35)
+			base_xp = 180
+			_attack_range = 3.3
+			_hit_range = 3.9
+			_aoe_radius = 3.8
+			_windup_duration = 0.56
+			_attack_duration = 0.24
+			_cooldown_duration = 0.82
+			_knockback_resist = 0.15
+		"boss_ash_warden":
+			is_boss = true
+			var ash_act: float = float(maxi((eff_depth - 1) / 10, 0))
+			max_health = 580.0 + f * 56.0 + pow(ash_act, 1.45) * 300.0
+			attack_damage = 23.5 * dmg_scale
+			move_speed = 3.65 + minf(f * 0.03, 1.4)
+			base_xp = 230
+			_attack_range = 3.45
+			_hit_range = 4.05
+			_aoe_radius = 4.0
+			_windup_duration = 0.54
+			_attack_duration = 0.24
+			_cooldown_duration = 0.78
+			_knockback_resist = 0.12
+		"boss_crimson_executioner":
+			is_boss = true
+			var cr_act: float = float(maxi((eff_depth - 1) / 10, 0))
+			max_health = 660.0 + f * 62.0 + pow(cr_act, 1.45) * 320.0
+			attack_damage = 24.0 * dmg_scale
+			move_speed = 3.85 + minf(f * 0.03, 1.45)
+			base_xp = 280
+			_attack_range = 3.55
+			_hit_range = 4.15
+			_aoe_radius = 4.1
+			_windup_duration = 0.52
+			_attack_duration = 0.24
+			_cooldown_duration = 0.76
+			_knockback_resist = 0.10
 		"boss_dreadlord":
 			is_boss = true
 			max_health = 1750.0 + f * 68.0
@@ -300,7 +508,7 @@ func _physics_process(delta: float) -> void:
 			elif _is_ranged and dist_to_player <= _attack_range:
 				desired_dir = (tangent * 0.72 + sep * 0.7).normalized()
 				spd_factor = 0.62
-			elif archetype == "wraith":
+			elif archetype == "wraith" or archetype == "shadow_stalker":
 				var weave: Vector3 = tangent * sin(_anim_time * 1.45) * 0.58
 				desired_dir = (dir_to_player + weave + sep * 0.65).normalized()
 			else:
@@ -341,7 +549,7 @@ func _physics_process(delta: float) -> void:
 			if _is_ranged:
 				cd_dir = (-dir_to_player * 0.55 + cd_tangent).normalized() if dist_to_player < _preferred_min_dist * 0.8 else cd_tangent
 				cd_spd = move_speed * 0.52 * chill_move_mult * recover_ramp
-			elif archetype == "wraith" or archetype == "skeleton":
+			elif archetype == "wraith" or archetype == "shadow_stalker" or archetype == "skeleton" or archetype == "blood_cultist" or archetype == "crimson_vampire":
 				cd_dir = cd_tangent
 				cd_spd = move_speed * 0.42 * chill_move_mult * recover_ramp
 			velocity.x = lerpf(velocity.x, cd_dir.x * cd_spd, clampf(delta * 8.0, 0.0, 1.0)) + _knockback_velocity.x
@@ -372,7 +580,8 @@ func take_damage(amount: float, knockback_impulse: Vector3) -> void:
 	_trigger_hit_recoil(knockback_impulse)
 	VFX.spawn_burst(global_position, _get_hit_spark_color(), 8, 1.7, 0.12)
 	if current_health > 0.0:
-		GameManager.play_sfx_at("enemy_hurt_ghost" if archetype == "wraith" else "enemy_hurt_bone", global_position, 0.12)
+		var spectral_hurt: bool = archetype in ["wraith", "shadow_stalker", "abyss_mage", "plague_priest"]
+		GameManager.play_sfx_at("enemy_hurt_ghost" if spectral_hurt else "enemy_hurt_bone", global_position, 0.12)
 
 	if is_boss:
 		if not _phase_two and current_health > 0.0 and current_health <= max_health * 0.5:
@@ -444,20 +653,24 @@ func _play_skeletal_anim(anim_name: String, blend: float = 0.14, speed: float = 
 func _get_next_attack_anim_info() -> Dictionary:
 	var next_counter: int = _attack_counter + 1
 	match archetype:
-		"skeleton":
+		"skeleton", "ember_knight", "blood_cultist", "crimson_vampire":
 			return {"name": "Attack_Sword", "strike": 0.32}
-		"archer":
+		"archer", "blight_spitter":
 			return {"name": "Attack_Bow", "strike": 0.58}
-		"necromancer":
-			return {"name": "Attack_Cast", "strike": 0.45}
-		"brute":
+		"crypt_hound":
+			return {"name": "Attack_Bite", "strike": 0.30}
+		"iron_halberdier", "void_sentinel":
+			return {"name": "Attack_Halberd", "strike": 0.42}
+		"necromancer", "plague_priest", "pyre_acolyte", "abyss_mage":
+			return {"name": "Attack_Cast", "strike": 0.44}
+		"brute", "jailer_acolyte", "plague_zombie", "cinder_golem", "flesh_abomination":
 			return {"name": "Attack_Smash", "strike": 0.56}
-		"wraith":
-			return {"name": "Attack_Scythe", "strike": 0.36}
-		"boss_warden":
+		"wraith", "shadow_stalker":
+			return {"name": "Attack_Scythe", "strike": 0.35}
+		"boss_warden", "boss_ossuary_lord", "boss_ash_warden", "boss_crimson_executioner":
 			if (next_counter % 2) != 0:
-				return {"name": "Attack_Slam", "strike": 0.63}
-			return {"name": "Attack_Slash", "strike": 0.50}
+				return {"name": "Attack_Slam", "strike": 0.58}
+			return {"name": "Attack_Slash", "strike": 0.46}
 		"boss_dreadlord":
 			if (next_counter % 3) == 0:
 				return {"name": "Attack_Roar", "strike": 0.37}
@@ -523,50 +736,56 @@ func _update_procedural_motion(delta: float) -> void:
 				var want_run: bool = false
 				if _state == State.CHASE and _anim_player.has_animation("Run"):
 					match archetype:
-						"wraith":
-							want_run = horiz_speed > 3.6
-						"skeleton":
+						"crypt_hound":
+							want_run = horiz_speed > 2.35
+						"wraith", "shadow_stalker", "blood_cultist", "crimson_vampire":
+							want_run = horiz_speed > 3.2
+						"skeleton", "ember_knight":
 							want_run = horiz_speed > 2.85
-						"boss_warden", "boss_dreadlord":
-							want_run = _phase_two and horiz_speed > 4.15
+						"boss_warden", "boss_ossuary_lord", "boss_ash_warden", "boss_crimson_executioner", "boss_dreadlord":
+							want_run = _phase_two and horiz_speed > 4.0
 						_:
 							want_run = false
 				if want_run:
 					using_run_clip = true
 					var run_ref: float = 3.85
 					match archetype:
-						"archer":
+						"crypt_hound":
+							run_ref = 3.90
+						"archer", "blight_spitter":
 							run_ref = 3.99
-						"necromancer":
-							run_ref = 1.85
-						"brute":
+						"necromancer", "plague_priest", "pyre_acolyte", "abyss_mage":
+							run_ref = 1.95
+						"brute", "cinder_golem", "flesh_abomination", "plague_zombie":
 							run_ref = 3.15
-						"wraith":
+						"wraith", "shadow_stalker":
 							run_ref = 4.65
-						"boss_warden":
+						"boss_warden", "boss_ossuary_lord", "boss_ash_warden", "boss_crimson_executioner":
 							run_ref = 4.49
 						"boss_dreadlord":
 							run_ref = 4.97
 						_:
 							run_ref = 3.85
-					active_clip_spd = clampf(horiz_speed / run_ref, 0.82, 1.38)
+					active_clip_spd = clampf(horiz_speed / run_ref, 0.82, 1.42)
 					_play_skeletal_anim("Run", 0.16, active_clip_spd)
 				else:
-					var walk_ref: float = 1.35
+					var walk_ref: float = 1.50
 					match archetype:
-						"skeleton":
-							walk_ref = 1.35
-						"brute":
-							walk_ref = 1.40
-						"necromancer":
+						"crypt_hound":
+							walk_ref = 1.95
+						"skeleton", "ember_knight", "blood_cultist", "crimson_vampire":
+							walk_ref = 1.45
+						"brute", "cinder_golem", "flesh_abomination", "plague_zombie", "iron_halberdier", "jailer_acolyte", "void_sentinel":
+							walk_ref = 1.45
+						"necromancer", "plague_priest", "pyre_acolyte", "abyss_mage":
 							walk_ref = 1.55
-						"archer":
+						"archer", "blight_spitter":
 							walk_ref = 1.70
-						"boss_warden":
+						"boss_warden", "boss_ossuary_lord", "boss_ash_warden", "boss_crimson_executioner":
 							walk_ref = 1.95
 						"boss_dreadlord":
 							walk_ref = 2.15
-						"wraith":
+						"wraith", "shadow_stalker":
 							walk_ref = 2.65
 						_:
 							walk_ref = 1.50
@@ -574,11 +793,11 @@ func _update_procedural_motion(delta: float) -> void:
 					_play_skeletal_anim("Walk", 0.16, active_clip_spd)
 			elif not (_state == State.COOLDOWN and _active_anim.begins_with("Attack_") and _anim_player.is_playing()):
 				_play_skeletal_anim("Idle", 0.22, speed_mult)
-		# Keep IK feet grounded on legged skeletons (no additive Y-hop or forward X-tilt); preserve Wraith spectral hover.
+		# Keep IK feet grounded on legged units; preserve spectral hover on Wraith / Shadow Stalker.
 		if _tilt_pivot != null and _state != State.WINDUP and _state != State.ATTACK and (_tilt_tween == null or not _tilt_tween.is_running()):
 			var local_v: Vector3 = visual_root.global_transform.basis.inverse() * velocity
 			var roll_lean: float = -clampf(local_v.x / maxf(move_speed, 0.5), -1.0, 1.0) * 9.0
-			if archetype == "wraith":
+			if archetype == "wraith" or archetype == "shadow_stalker":
 				tilt_target_y = 0.14 + sin(_anim_time * 1.1) * 0.09
 				tilt_target_rot = Vector3(-12.0 if anim_moving else -4.0, 0.0, sin(_anim_time * 0.85) * 6.5 + roll_lean)
 				tilt_target_scale = Vector3(0.97, 1.03, 1.0)
@@ -597,13 +816,13 @@ func _update_procedural_motion(delta: float) -> void:
 			_step_dust_timer -= delta
 			if _step_dust_timer <= 0.0:
 				var step_interval: float = (0.285 if using_run_clip else 0.48) / maxf(active_clip_spd, 0.5)
-				if archetype == "brute" or is_boss:
+				if archetype in ["brute", "cinder_golem", "flesh_abomination", "plague_zombie"] or is_boss:
 					_step_dust_timer = step_interval
 					GameManager.play_sfx_at("heavy_step", global_position, 0.10)
 					VFX.spawn_dust(global_position, Color(0.48, 0.42, 0.38, 0.55), 3)
 					if is_boss:
 						GameManager.request_camera_shake(0.05, 0.08)
-				elif archetype == "skeleton" or archetype == "archer":
+				elif archetype in ["skeleton", "archer", "crypt_hound", "iron_halberdier"]:
 					_step_dust_timer = step_interval
 					GameManager.play_sfx_at("bone_step", global_position, 0.14)
 		return
@@ -703,24 +922,25 @@ func _update_procedural_motion(delta: float) -> void:
 
 
 func _update_ambient_vfx(delta: float) -> void:
-	if archetype == "wraith":
+	if archetype == "wraith" or archetype == "shadow_stalker":
 		_ambient_fx_timer -= delta
 		if _ambient_fx_timer <= 0.0:
 			_ambient_fx_timer = 0.28
-			VFX.spawn_rising_motes(global_position, Color(0.35, 0.90, 1.0, 0.85), 2, 1.1)
+			var ghost_col: Color = Color(0.68, 0.34, 1.0, 0.85) if archetype == "shadow_stalker" else Color(0.35, 0.90, 1.0, 0.85)
+			VFX.spawn_rising_motes(global_position, ghost_col, 2, 1.1)
 	elif is_boss and _phase_two:
 		_ambient_fx_timer -= delta
 		if _ambient_fx_timer <= 0.0:
 			_ambient_fx_timer = 0.26
-			var ember_col: Color = Color(1.0, 0.22, 0.16, 0.95) if archetype == "boss_dreadlord" else Color(1.0, 0.52, 0.14, 0.95)
+			var ember_col: Color = Color(1.0, 0.22, 0.16, 0.95) if archetype in ["boss_dreadlord", "boss_crimson_executioner"] else (Color(0.34, 0.96, 0.44, 0.95) if archetype == "boss_ossuary_lord" else Color(1.0, 0.52, 0.14, 0.95))
 			VFX.spawn_rising_motes(global_position, ember_col, 3, 2.2)
 
 
 func _will_next_attack_slam() -> bool:
 	var next_counter: int = _attack_counter + 1
-	if archetype == "brute":
+	if archetype in ["brute", "plague_zombie", "cinder_golem", "flesh_abomination"]:
 		return true
-	if archetype == "boss_warden":
+	if archetype in ["boss_warden", "boss_ossuary_lord", "boss_ash_warden", "boss_crimson_executioner"]:
 		return (next_counter % 2) != 0
 	if archetype == "boss_dreadlord":
 		return (next_counter % 3) == 1
@@ -731,15 +951,15 @@ func _enter_windup() -> void:
 	_state = State.WINDUP
 	_state_timer = _windup_duration * (0.78 if _phase_two else 1.0)
 	match archetype:
-		"archer":
+		"archer", "blight_spitter":
 			GameManager.play_sfx_at("bow_draw", global_position, 0.08)
-		"necromancer":
+		"necromancer", "plague_priest", "pyre_acolyte", "abyss_mage":
 			GameManager.play_sfx_at("necro_chant", global_position, 0.08)
-		"brute":
+		"brute", "plague_zombie", "cinder_golem", "flesh_abomination":
 			GameManager.play_sfx_at("brute_windup", global_position, 0.07)
-		"boss_warden", "boss_dreadlord":
+		"boss_warden", "boss_ossuary_lord", "boss_ash_warden", "boss_crimson_executioner", "boss_dreadlord":
 			GameManager.play_sfx_at("boss_windup", global_position, 0.06)
-		"wraith":
+		"wraith", "shadow_stalker":
 			GameManager.play_sfx_at("wraith_swoosh", global_position, 0.10)
 		_:
 			GameManager.play_sfx_at("skeleton_rattle", global_position, 0.10)
@@ -753,18 +973,20 @@ func _enter_windup() -> void:
 	elif is_boss:
 		VFX.spawn_ring(global_position, Color(1.0, 0.36, 0.14, 0.85), 2.5, _state_timer)
 		VFX.spawn_rising_motes(global_position, Color(1.0, 0.48, 0.16, 0.9), 5, 2.0)
-	elif archetype == "archer" and aim_dir.length_squared() > 0.01:
-		VFX.spawn_aim_line(global_position, aim_dir, 9.5, Color(0.38, 1.0, 0.50, 0.52), _state_timer)
-	elif archetype == "necromancer":
-		VFX.spawn_ring(global_position, Color(0.24, 0.95, 0.45, 0.72), 1.8, _state_timer)
-		VFX.spawn_rising_motes(global_position, Color(0.30, 1.0, 0.52, 0.9), 4, 1.8)
+	elif (archetype == "archer" or archetype == "blight_spitter") and aim_dir.length_squared() > 0.01:
+		var aim_col: Color = Color(0.38, 1.0, 0.50, 0.52)
+		VFX.spawn_aim_line(global_position, aim_dir, 9.5, aim_col, _state_timer)
+	elif archetype in ["necromancer", "plague_priest", "pyre_acolyte", "abyss_mage"]:
+		var cast_col: Color = Color(1.0, 0.48, 0.14, 0.78) if archetype == "pyre_acolyte" else (Color(0.74, 0.36, 1.0, 0.78) if archetype == "abyss_mage" else Color(0.24, 0.95, 0.45, 0.72))
+		VFX.spawn_ring(global_position, cast_col, 1.8, _state_timer)
+		VFX.spawn_rising_motes(global_position, cast_col, 4, 1.8)
 
-	# Skeletal models play synchronized rigged attack animation; only Wraith uses additive hover/coil on tilt pivot.
+	# Skeletal models play synchronized rigged attack animation; only Wraith/Shadow Stalker use additive hover/coil on tilt pivot.
 	if _anim_player != null:
 		if _tilt_pivot != null:
 			if _tilt_tween != null and _tilt_tween.is_running():
 				_tilt_tween.kill()
-			if archetype == "wraith":
+			if archetype == "wraith" or archetype == "shadow_stalker":
 				_tilt_tween = create_tween()
 				_tilt_tween.set_parallel(true)
 				_tilt_tween.tween_property(_tilt_pivot, "rotation_degrees", Vector3(10.0, 0.0, -5.0), _state_timer * 0.88).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -872,35 +1094,67 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 			GameManager.play_sfx_at("arrow_shoot", global_position, 0.1)
 			VFX.spawn_burst(global_position + Vector3(0.0, 0.8, 0.0) + dir_to_player * 0.5, Color(0.45, 0.96, 0.52, 1.0), 5, 0.8, 0.07)
 			_fire_projectile(dir_to_player, 12.5, attack_damage, "arrow")
-		"necromancer":
+		"blight_spitter":
+			_has_dealt_hit = true
+			GameManager.play_sfx_at("arrow_shoot", global_position, 0.12)
+			VFX.spawn_burst(global_position + Vector3(0.0, 0.85, 0.0) + dir_to_player * 0.5, Color(0.36, 0.96, 0.28, 1.0), 6, 0.9, 0.08)
+			_fire_projectile(dir_to_player, 11.5, attack_damage, "poison_glob")
+		"necromancer", "plague_priest", "pyre_acolyte", "abyss_mage":
 			_has_dealt_hit = true
 			GameManager.play_sfx_at("magic_cast", global_position, 0.1)
-			VFX.spawn_burst(global_position, Color(0.28, 0.98, 0.48, 1.0), 8, 1.3, 0.11)
+			var p_style: String = "spectral_orb"
+			var c_col: Color = Color(0.28, 0.98, 0.48, 1.0)
+			var p_spd: float = 9.5
+			if archetype == "plague_priest":
+				p_style = "poison_glob"
+				c_col = Color(0.34, 0.96, 0.30, 1.0)
+				p_spd = 9.8
+			elif archetype == "pyre_acolyte":
+				p_style = "ash_orb"
+				c_col = Color(1.0, 0.48, 0.12, 1.0)
+				p_spd = 10.6
+			elif archetype == "abyss_mage":
+				p_style = "void_bolt"
+				c_col = Color(0.74, 0.36, 1.0, 1.0)
+				p_spd = 11.0
+			VFX.spawn_burst(global_position, c_col, 8, 1.3, 0.11)
 			for angle_deg: float in [-18.0, 0.0, 18.0]:
 				var spread_dir: Vector3 = dir_to_player.rotated(Vector3.UP, deg_to_rad(angle_deg))
-				_fire_projectile(spread_dir, 9.5, attack_damage * 0.72, "spectral_orb")
+				_fire_projectile(spread_dir, p_spd, attack_damage * 0.72, p_style)
 			if _attack_counter % 3 == 0:
 				var summon_pos: Vector3 = global_position + dir_to_player * 1.6
-				VFX.spawn_summon_beam(summon_pos, Color(0.22, 0.98, 0.48, 0.92))
+				VFX.spawn_summon_beam(summon_pos, c_col)
 				summon_requested.emit(summon_pos)
-		"boss_warden":
+		"boss_warden", "boss_ossuary_lord", "boss_ash_warden", "boss_crimson_executioner":
+			var b_style: String = "warden_flame"
+			var b_col: Color = Color(1.0, 0.50, 0.12, 1.0)
+			if archetype == "boss_ossuary_lord":
+				b_style = "poison_glob"
+				b_col = Color(0.36, 0.96, 0.42, 1.0)
+			elif archetype == "boss_crimson_executioner":
+				b_style = "blood_bolt"
+				b_col = Color(0.98, 0.16, 0.24, 1.0)
 			if _attack_counter % 2 == 0:
 				_has_dealt_hit = true
 				GameManager.play_sfx_at("fire_volley", global_position, 0.08)
-				VFX.spawn_ring(global_position, Color(1.0, 0.50, 0.12, 0.78), 2.8, 0.30)
-				VFX.spawn_burst(global_position + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.55, 0.16, 1.0), 10, 1.6, 0.12)
+				VFX.spawn_ring(global_position, b_col, 2.8, 0.30)
+				VFX.spawn_burst(global_position + Vector3(0.0, 1.1, 0.0), b_col, 10, 1.6, 0.12)
 				var fan: Array[float] = []
 				if _phase_two:
 					fan.assign([-30.0, -15.0, 0.0, 15.0, 30.0])
 				else:
 					fan.assign([-22.0, 0.0, 22.0])
 				for deg: float in fan:
-					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 11.0, attack_damage * 0.72, "warden_flame")
+					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 11.4, attack_damage * 0.72, b_style)
+				if archetype == "boss_ossuary_lord" and _phase_two and _attack_counter % 4 == 0:
+					var raise_pos: Vector3 = global_position + dir_to_player * 2.1
+					VFX.spawn_summon_beam(raise_pos, b_col)
+					summon_requested.emit(raise_pos)
 			else:
 				GameManager.play_sfx_at("boss_slam", global_position, 0.08)
 				GameManager.request_camera_shake(0.32, 0.24)
 				GameManager.request_camera_punch(Vector3(0.0, 0.0, 1.0), 0.24)
-				VFX.spawn_slam_impact(global_position, Color(1.0, 0.50, 0.12, 0.9), _aoe_radius)
+				VFX.spawn_slam_impact(global_position, b_col, _aoe_radius)
 		"boss_dreadlord":
 			var pattern: int = _attack_counter % 3
 			if pattern == 0:
@@ -927,17 +1181,20 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 				GameManager.request_camera_shake(0.40, 0.28)
 				GameManager.request_camera_punch(Vector3(0.0, 0.0, 1.0), 0.30)
 				VFX.spawn_slam_impact(global_position, Color(0.98, 0.14, 0.18, 0.95), _aoe_radius)
-		"brute":
+		"brute", "plague_zombie", "cinder_golem", "flesh_abomination":
 			GameManager.play_sfx_at("boss_slam", global_position, 0.1)
 			GameManager.request_camera_shake(0.28, 0.20)
 			GameManager.request_camera_punch(dir_to_player, 0.18)
-			VFX.spawn_slam_impact(global_position, Color(0.92, 0.48, 0.18, 0.88), _aoe_radius)
-		"wraith":
+			var slam_col: Color = Color(0.32, 0.92, 0.34, 0.88) if archetype == "plague_zombie" else (Color(0.96, 0.18, 0.22, 0.88) if archetype == "flesh_abomination" else Color(0.96, 0.44, 0.14, 0.90))
+			VFX.spawn_slam_impact(global_position, slam_col, _aoe_radius)
+		"wraith", "shadow_stalker":
 			GameManager.play_sfx_at("wraith_swoosh", global_position, 0.12)
-			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, Color(0.32, 0.94, 1.0, 0.95), 2.35, -20.0)
+			var sw_col: Color = Color(0.70, 0.34, 1.0, 0.95) if archetype == "shadow_stalker" else Color(0.32, 0.94, 1.0, 0.95)
+			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, sw_col, 2.35, -20.0)
 		_:
 			GameManager.play_sfx_at("sword_swing_2", global_position, 0.12)
-			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, Color(0.95, 0.34, 0.22, 0.82), 1.85, 14.0)
+			var m_col: Color = Color(1.0, 0.48, 0.16, 0.85) if archetype == "ember_knight" else (Color(0.96, 0.16, 0.26, 0.85) if archetype in ["blood_cultist", "crimson_vampire"] else (Color(0.72, 0.36, 1.0, 0.85) if archetype == "void_sentinel" else Color(0.95, 0.34, 0.22, 0.82)))
+			VFX.spawn_enemy_slash(global_position, visual_root.rotation.y, m_col, 2.0 if _hit_range >= 2.6 else 1.85, 14.0)
 
 
 func _enter_cooldown() -> void:
@@ -971,17 +1228,28 @@ func _fire_projectile(dir: Vector3, speed: float, dmg: float, style: String) -> 
 func _check_melee_hit(dist_to_player: float, dir_to_player: Vector3) -> void:
 	if _target == null or not is_instance_valid(_target):
 		return
+	var landed: bool = false
 	if _aoe_radius > 0.0:
 		if dist_to_player <= _aoe_radius:
 			_has_dealt_hit = true
 			_target.take_damage(attack_damage, dir_to_player)
-		return
-	var forward: Vector3 = -visual_root.global_transform.basis.z
-	forward.y = 0.0
-	forward = forward.normalized()
-	if dist_to_player <= _hit_range and forward.dot(dir_to_player) > 0.25:
-		_has_dealt_hit = true
-		_target.take_damage(attack_damage, dir_to_player)
+			landed = true
+	else:
+		var forward: Vector3 = -visual_root.global_transform.basis.z
+		forward.y = 0.0
+		forward = forward.normalized()
+		if dist_to_player <= _hit_range and forward.dot(dir_to_player) > 0.25:
+			_has_dealt_hit = true
+			_target.take_damage(attack_damage, dir_to_player)
+			landed = true
+	if landed and (archetype == "crimson_vampire" or archetype == "boss_crimson_executioner"):
+		var drain: float = max_health * (0.12 if archetype == "crimson_vampire" else 0.04)
+		current_health = minf(max_health, current_health + drain)
+		_update_health_bar()
+		if is_boss:
+			GameManager.notify_boss_hp_changed(current_health, max_health, _phase_two)
+		VFX.spawn_rising_motes(global_position, Color(0.98, 0.18, 0.26, 0.95), 4, 1.8)
+		VFX.spawn_floating_text(global_position + Vector3(0.0, 1.1, 0.0), "+%d" % maxi(int(roundf(drain)), 1), Color(0.98, 0.28, 0.34, 1.0), false)
 
 
 func _die(knockback_impulse: Vector3) -> void:
@@ -1002,14 +1270,21 @@ func _die(knockback_impulse: Vector3) -> void:
 		VFX.spawn_rising_motes(global_position, Color(1.0, 0.65, 0.24, 1.0), 22, 3.6)
 	else:
 		var die_sfx: String = "skeleton_die"
-		if archetype == "brute":
+		if archetype in ["brute", "cinder_golem", "flesh_abomination", "iron_halberdier", "void_sentinel"]:
 			die_sfx = "armor_die"
-		elif archetype == "wraith":
+		elif archetype in ["wraith", "shadow_stalker", "abyss_mage", "plague_priest"]:
 			die_sfx = "wraith_die"
 		GameManager.play_sfx_at(die_sfx, global_position, 0.10)
 		VFX.spawn_ring(global_position, _get_death_color(), 1.6, 0.28)
 		VFX.spawn_burst(global_position, _get_death_color(), 12, 2.0, 0.14)
 		VFX.spawn_dust(global_position, Color(0.45, 0.40, 0.38, 0.6), 4)
+		if archetype == "plague_zombie":
+			VFX.spawn_slam_impact(global_position, Color(0.32, 0.94, 0.34, 0.90), 2.8)
+			if _target != null and is_instance_valid(_target):
+				var gas_d: Vector3 = _target.global_position - global_position
+				gas_d.y = 0.0
+				if gas_d.length() <= 2.85:
+					_target.take_damage(attack_damage * 0.65, gas_d.normalized() if gas_d.length_squared() > 0.01 else Vector3.FORWARD)
 
 	GameManager.register_enemy_killed(is_boss)
 	GameManager.add_hero_xp(_xp_reward)
@@ -1058,12 +1333,16 @@ func _die(knockback_impulse: Vector3) -> void:
 
 func _get_hit_spark_color() -> Color:
 	match archetype:
-		"wraith":
+		"wraith", "jailer_acolyte":
 			return Color(0.42, 0.94, 1.0, 1.0)
-		"necromancer":
-			return Color(0.32, 0.96, 0.50, 1.0)
-		"boss_dreadlord":
-			return Color(1.0, 0.22, 0.22, 1.0)
+		"necromancer", "plague_zombie", "blight_spitter", "plague_priest", "boss_ossuary_lord":
+			return Color(0.34, 0.96, 0.44, 1.0)
+		"ember_knight", "pyre_acolyte", "cinder_golem", "boss_ash_warden":
+			return Color(1.0, 0.50, 0.16, 1.0)
+		"blood_cultist", "crimson_vampire", "flesh_abomination", "boss_crimson_executioner", "boss_dreadlord":
+			return Color(1.0, 0.22, 0.24, 1.0)
+		"void_sentinel", "abyss_mage", "shadow_stalker":
+			return Color(0.72, 0.36, 1.0, 1.0)
 		_:
 			return Color(0.88, 0.80, 0.66, 1.0)
 
@@ -1072,8 +1351,14 @@ func _get_death_color() -> Color:
 	match archetype:
 		"wraith":
 			return Color(0.36, 0.90, 1.0, 0.9)
-		"necromancer":
-			return Color(0.28, 0.95, 0.46, 0.9)
+		"necromancer", "plague_zombie", "blight_spitter", "plague_priest", "boss_ossuary_lord":
+			return Color(0.30, 0.95, 0.42, 0.9)
+		"ember_knight", "pyre_acolyte", "cinder_golem", "boss_ash_warden":
+			return Color(1.0, 0.42, 0.14, 0.9)
+		"blood_cultist", "crimson_vampire", "flesh_abomination", "boss_crimson_executioner", "boss_dreadlord":
+			return Color(0.92, 0.16, 0.22, 0.9)
+		"void_sentinel", "abyss_mage", "shadow_stalker":
+			return Color(0.68, 0.32, 0.98, 0.9)
 		_:
 			return Color(0.65, 0.16, 0.14, 0.9)
 
@@ -1269,11 +1554,16 @@ func _spawn_death_loot_drops() -> void:
 
 	var loot_id: String = "skeleton_skull"
 	match archetype:
-		"archer": loot_id = "archer_arrowhead"
-		"necromancer": loot_id = "necro_tome"
-		"brute": loot_id = "brute_plate"
-		"wraith": loot_id = "wraith_essence"
-		_: loot_id = "skeleton_skull"
+		"archer", "blight_spitter":
+			loot_id = "archer_arrowhead"
+		"necromancer", "plague_priest", "pyre_acolyte", "abyss_mage":
+			loot_id = "necro_tome"
+		"brute", "iron_halberdier", "cinder_golem", "flesh_abomination", "void_sentinel":
+			loot_id = "brute_plate"
+		"wraith", "shadow_stalker", "crimson_vampire":
+			loot_id = "wraith_essence"
+		_:
+			loot_id = "skeleton_skull"
 
 	var drop_chance: float = 1.0 if (is_elite or lantern_on) else 0.62
 	var extra_qty: int = 1 if lantern_on else 0

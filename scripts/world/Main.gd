@@ -13,9 +13,9 @@ const MIN_CAMERA_ZOOM: float = 0.72
 const MAX_CAMERA_ZOOM: float = 1.35
 const CAMERA_ZOOM_STEP: float = 0.09
 const CAMERA_PRESETS: Array[Dictionary] = [
-	{"name": "Isométrica", "pitch_deg": 45.0, "dist": 17.10, "fov": 38.0, "ahead": 1.15},
-	{"name": "Cenital", "pitch_deg": 70.0, "dist": 19.80, "fov": 42.0, "ahead": 0.85},
-	{"name": "Cercana", "pitch_deg": 33.5, "dist": 12.40, "fov": 46.0, "ahead": 1.35},
+	{"name": "Isométrica", "pitch_deg": 46.0, "dist": 18.80, "fov": 40.0, "ahead": 1.25},
+	{"name": "Cenital", "pitch_deg": 70.0, "dist": 21.80, "fov": 44.0, "ahead": 0.90},
+	{"name": "Cercana", "pitch_deg": 34.0, "dist": 13.40, "fov": 46.0, "ahead": 1.35},
 ]
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
@@ -170,8 +170,8 @@ func _apply_camera_transform(delta: float, snap_clear: bool = false) -> void:
 
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
-		env.fog_depth_begin = maxf(18.0, _smoothed_clear_dist + 4.5)
-		env.fog_depth_end = maxf(36.0, _smoothed_clear_dist + 22.0)
+		env.fog_depth_begin = maxf(22.0, _smoothed_clear_dist + 6.5)
+		env.fog_depth_end = maxf(46.0, _smoothed_clear_dist + 26.0)
 
 
 func _cycle_camera_view() -> void:
