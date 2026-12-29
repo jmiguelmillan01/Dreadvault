@@ -24,10 +24,12 @@ extends CanvasLayer
 @onready var banner_subtitle: Label = $BannerPanel/VBox/BannerSubtitle
 
 @onready var upgrade_overlay: ColorRect = $UpgradeOverlay
+@onready var modal_vbox: VBoxContainer = $UpgradeOverlay/CenterBox/VBox
 @onready var modal_header: Label = $UpgradeOverlay/CenterBox/VBox/Header
 @onready var modal_subheader: Label = $UpgradeOverlay/CenterBox/VBox/SubHeader
 @onready var cards_container: HBoxContainer = $UpgradeOverlay/CenterBox/VBox/CardsContainer
-@onready var cancel_button: Button = $UpgradeOverlay/CenterBox/VBox/CancelButton
+@onready var bottom_action_bar: MarginContainer = $UpgradeOverlay/CenterBox/VBox/BottomActionBar
+@onready var cancel_button: Button = $UpgradeOverlay/CenterBox/VBox/BottomActionBar/CancelButton
 
 @onready var game_over_overlay: ColorRect = $GameOverOverlay
 @onready var summary_label: Label = $GameOverOverlay/CenterBox/Panel/VBox/SummaryLabel
@@ -41,6 +43,7 @@ extends CanvasLayer
 var _current_options: Array[Dictionary] = []
 var _is_shrine_modal: bool = false
 var _is_replace_modal: bool = false
+var _incoming_relic_panel: PanelContainer = null
 var _banner_tween: Tween = null
 var _flash_tween: Tween = null
 var _transition_tween: Tween = null
@@ -49,15 +52,31 @@ var _target_boss_hp: float = 100.0
 var _vignette_time: float = 0.0
 var _banner_base_y: float = 74.0
 
-var _campaign_strip: VBoxContainer = null
+var _xp_row: HBoxContainer = null
+var _lvl_badge_lbl: Label = null
+var _xp_bar: ProgressBar = null
+var _xp_lbl: Label = null
+var _stats_collapsed: bool = false
+var _stats_collapsed_btn: Button = null
+
+var _econ_panel: PanelContainer = null
 var _gold_lbl: Label = null
-var _flask_lbl: Label = null
-var _flask_icon_rect: TextureRect = null
+var _cores_lbl: Label = null
 var _loot_lbl: Label = null
-var _weapon_lbl: Label = null
-var _weapon_icon_rect: TextureRect = null
-var _gadget_hud_lbl: Label = null
+var _nightmare_lbl: Label = null
 var _chamber_lbl: Label = null
+
+var _bottom_left_dock: VBoxContainer = null
+var _weapon_slot_panel: PanelContainer = null
+var _weapon_icon_rect: TextureRect = null
+var _weapon_lvl_badge: PanelContainer = null
+var _weapon_lvl_lbl: Label = null
+var _weapon_lbl: Label = null
+var _flask_slot_panel: PanelContainer = null
+var _flask_icon_rect: TextureRect = null
+var _flask_lbl: Label = null
+var _gadget_hud_lbl: Label = null
+var _gadget_chips_row: HBoxContainer = null
 
 var _shop_overlay: ColorRect = null
 var _shop_content: VBoxContainer = null
@@ -130,11 +149,15 @@ func _ready() -> void:
 	GameManager.camera_view_changed.connect(_on_camera_view_changed)
 	GameManager.control_mode_changed.connect(_on_control_mode_changed)
 	GameManager.master_volume_changed.connect(_on_master_volume_changed)
+	GameManager.hero_progression_changed.connect(_on_hero_progression_changed)
+	GameManager.nightmare_mode_changed.connect(_on_nightmare_changed)
 
 	_build_campaign_hud_widgets()
 	_on_camera_view_changed(GameManager.camera_view_index, GameManager.get_camera_view_name(), GameManager.camera_yaw_step, GameManager.camera_zoom_factor)
 	_on_control_mode_changed(GameManager.control_mode, GameManager.get_control_mode_name())
 	_refresh_stats()
+	_on_hero_progression_changed(GameManager.hero_level, GameManager.hero_xp, GameManager.get_xp_for_next_level())
+	_on_nightmare_changed(GameManager.nightmare_mode)
 	hp_bar.value = _target_hp
 	_on_room_changed(GameManager.current_room_depth)
 	_on_enemies_changed(GameManager.enemies_remaining)
@@ -215,6 +238,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if kev.keycode == KEY_ESCAPE:
 		_open_pause_menu()
+	elif kev.keycode == KEY_TAB:
+		_toggle_stats_collapsed()
 
 
 func _refresh_stats() -> void:
@@ -237,16 +262,22 @@ func _refresh_stats() -> void:
 		shield_label.text = "ESCUDO RÚNICO ACTIVO"
 
 	if _gold_lbl != null:
-		var core_txt: String = "  |  Núcleos: %d" % GameManager.boss_cores if GameManager.boss_cores > 0 else ""
-		_gold_lbl.text = "ORO: %d%s" % [GameManager.gold, core_txt]
+		_gold_lbl.text = "ORO: %d" % GameManager.gold
+	if _cores_lbl != null:
+		_cores_lbl.text = "Núcleos: %d" % GameManager.boss_cores
+		_cores_lbl.modulate = Color(0.98, 0.42, 0.56, 1.0) if GameManager.boss_cores > 0 else Color(0.58, 0.55, 0.62, 0.85)
 	if _flask_lbl != null:
-		_flask_lbl.text = "FRASCO [Q]: %d/%d" % [GameManager.flask_charges, GameManager.MAX_FLASKS]
-		_flask_lbl.modulate = Color(0.98, 0.45, 0.48, 1.0) if GameManager.flask_charges > 0 else Color(0.55, 0.50, 0.52, 1.0)
+		_flask_lbl.text = "%d/%d" % [GameManager.flask_charges, GameManager.MAX_FLASKS]
+		_flask_lbl.modulate = Color(1.0, 0.82, 0.84, 1.0) if GameManager.flask_charges > 0 else Color(0.60, 0.54, 0.58, 0.85)
+	if _flask_slot_panel != null:
+		var fst: StyleBoxFlat = _flask_slot_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if fst != null:
+			fst.border_color = Color(0.92, 0.30, 0.38, 0.92) if GameManager.flask_charges > 0 else Color(0.42, 0.38, 0.44, 0.58)
 	if _loot_lbl != null:
 		var cnt: int = GameManager.get_loot_total_count()
 		var val: int = GameManager.get_loot_total_value()
 		_loot_lbl.text = "Botín: %d obj (+%d Oro)" % [cnt, val] if cnt > 0 else "Botín: 0 obj"
-		_loot_lbl.modulate = Color(0.45, 0.95, 0.60, 1.0) if cnt > 0 else Color(0.68, 0.64, 0.58, 1.0)
+		_loot_lbl.modulate = Color(0.45, 0.95, 0.60, 1.0) if cnt > 0 else Color(0.68, 0.64, 0.58, 0.88)
 	if _weapon_lbl != null:
 		var w: Dictionary = GameManager.get_equipped_weapon()
 		var lvl: int = GameManager.get_weapon_level()
@@ -254,19 +285,54 @@ func _refresh_stats() -> void:
 		_weapon_lbl.text = "%s%s" % [str(w["title"]), lvl_str]
 		if _weapon_icon_rect != null:
 			_weapon_icon_rect.texture = _resolve_texture(str(w.get("icon", "")), str(w.get("fallback_icon", "")))
+		if _weapon_lvl_badge != null and _weapon_lvl_lbl != null:
+			_weapon_lvl_badge.visible = lvl > 0
+			_weapon_lvl_lbl.text = "+%d" % lvl
+		if _weapon_slot_panel != null:
+			var wst: StyleBoxFlat = _weapon_slot_panel.get_theme_stylebox("panel") as StyleBoxFlat
+			if wst != null:
+				var w_col: Color = w.get("accent", Color(0.92, 0.74, 0.34, 1.0)) as Color
+				wst.border_color = w_col.lightened(0.12)
+				wst.shadow_color = Color(w_col.r, w_col.g, w_col.b, 0.35)
+	_refresh_secondary_status_chips()
+	_on_hero_progression_changed(GameManager.hero_level, GameManager.hero_xp, GameManager.get_xp_for_next_level())
+	_on_nightmare_changed(GameManager.nightmare_mode)
+
+
+func _refresh_secondary_status_chips() -> void:
+	var g_parts: Array[String] = []
+	if _gadget_chips_row != null:
+		for ch: Node in _gadget_chips_row.get_children():
+			ch.queue_free()
+
+	var specs: Array[Array] = []
+	if GameManager.fire_bombs > 0:
+		var s: String = "Bomba [F]: %d/%d" % [GameManager.fire_bombs, GameManager.MAX_FIRE_BOMBS]
+		g_parts.append(s)
+		specs.append([s, "res://assets/icons/gadgets/gadget_fire_flask.png", Color(1.0, 0.56, 0.24, 1.0)])
+	if GameManager.oil_floors_left > 0:
+		var s: String = "Aceite (%dp)" % GameManager.oil_floors_left
+		g_parts.append(s)
+		specs.append([s, "res://assets/icons/gadgets/gadget_whetstone_oil.png", Color(0.96, 0.74, 0.32, 1.0)])
+	if GameManager.frost_floors_left > 0:
+		var s: String = "Escarcha (%dp)" % GameManager.frost_floors_left
+		g_parts.append(s)
+		specs.append([s, "res://assets/icons/gadgets/gadget_frost_charm.png", Color(0.46, 0.86, 1.0, 1.0)])
+	if GameManager.lantern_floors_left > 0:
+		var s: String = "Linterna (%dp)" % GameManager.lantern_floors_left
+		g_parts.append(s)
+		specs.append([s, "res://assets/icons/gadgets/gadget_soul_lantern.png", Color(1.0, 0.76, 0.34, 1.0)])
+	if GameManager.smuggler_seals > 0:
+		var s: String = "Sello ×%d" % GameManager.smuggler_seals
+		g_parts.append(s)
+		specs.append([s, "res://assets/icons/gadgets/gadget_merchant_seal.png", Color(0.96, 0.72, 0.36, 1.0)])
+
+	if _gadget_chips_row != null:
+		_gadget_chips_row.visible = not specs.is_empty()
+		for sp: Array in specs:
+			_gadget_chips_row.add_child(_make_hud_mini_chip(str(sp[0]), str(sp[1]), sp[2] as Color))
 	if _gadget_hud_lbl != null:
-		var g_parts: Array[String] = []
-		if GameManager.fire_bombs > 0:
-			g_parts.append("Bomba [F/Der]: %d/%d" % [GameManager.fire_bombs, GameManager.MAX_FIRE_BOMBS])
-		if GameManager.oil_floors_left > 0:
-			g_parts.append("Aceite (%dp)" % GameManager.oil_floors_left)
-		if GameManager.frost_floors_left > 0:
-			g_parts.append("Escarcha (%dp)" % GameManager.frost_floors_left)
-		if GameManager.lantern_floors_left > 0:
-			g_parts.append("Linterna (%dp)" % GameManager.lantern_floors_left)
-		if GameManager.smuggler_seals > 0:
-			g_parts.append("Sello ×%d" % GameManager.smuggler_seals)
-		_gadget_hud_lbl.visible = not g_parts.is_empty()
+		_gadget_hud_lbl.visible = false
 		_gadget_hud_lbl.text = " • ".join(g_parts)
 
 
@@ -297,7 +363,28 @@ func _on_room_changed(depth: int) -> void:
 		room_label.text = "PISO %d (INFINITO)" % depth
 	var biome: Dictionary = GameManager.get_biome_data(depth)
 	biome_label.text = "Acto %d — %s" % [biome["act"] as int, biome["name"] as String]
+	_on_nightmare_changed(GameManager.nightmare_mode)
 	_play_floor_transition_reveal()
+
+
+func _on_hero_progression_changed(lvl: int, cur_xp: int, need_xp: int) -> void:
+	if _lvl_badge_lbl != null:
+		_lvl_badge_lbl.text = "NV.%d" % lvl
+	if _xp_bar != null:
+		if lvl >= GameManager.MAX_HERO_LEVEL:
+			_xp_bar.max_value = 100.0
+			_xp_bar.value = 100.0
+		else:
+			_xp_bar.max_value = float(maxi(need_xp, 1))
+			_xp_bar.value = float(clampi(cur_xp, 0, need_xp))
+	if _xp_lbl != null:
+		_xp_lbl.text = "MÁX" if lvl >= GameManager.MAX_HERO_LEVEL else "%d / %d XP" % [cur_xp, need_xp]
+
+
+func _on_nightmare_changed(enabled: bool) -> void:
+	if _nightmare_lbl != null:
+		_nightmare_lbl.visible = enabled
+		_nightmare_lbl.text = "MODO PESADILLA (Nv. %d+)" % GameManager.get_effective_enemy_depth()
 
 
 func _on_chamber_changed(cur: int, total: int) -> void:
@@ -365,8 +452,17 @@ func _show_banner(title: String, subtitle: String) -> void:
 func _show_upgrade_cards(options: Array[Dictionary], is_epic: bool) -> void:
 	_is_shrine_modal = false
 	_is_replace_modal = false
-	_current_options = options
+	_current_options = options.duplicate()
+	if _banner_tween != null and _banner_tween.is_running():
+		_banner_tween.kill()
+	banner_panel.modulate.a = 0.0
+	if _incoming_relic_panel != null:
+		_incoming_relic_panel.visible = false
+	modal_vbox.add_theme_constant_override("separation", 18)
+	cards_container.add_theme_constant_override("separation", 20)
+	bottom_action_bar.visible = false
 	cancel_button.visible = false
+	modal_header.add_theme_font_size_override("font_size", 28)
 	modal_header.text = "RELIQUIA REAL" if is_epic else "ELIGE UNA RELIQUIA"
 	modal_header.modulate = Color(1.0, 0.82, 0.30, 1.0) if is_epic else Color(0.95, 0.80, 0.48, 1.0)
 	modal_subheader.visible = true
@@ -378,20 +474,30 @@ func _show_upgrade_cards(options: Array[Dictionary], is_epic: bool) -> void:
 func _show_relic_replace_cards(new_upgrade: Dictionary, active: Array[Dictionary]) -> void:
 	_is_shrine_modal = false
 	_is_replace_modal = true
-	_current_options = active
+	_current_options = active.duplicate()
+	if _banner_tween != null and _banner_tween.is_running():
+		_banner_tween.kill()
+	banner_panel.modulate.a = 0.0
+	modal_vbox.add_theme_constant_override("separation", 10)
+	cards_container.add_theme_constant_override("separation", 10)
+	bottom_action_bar.visible = true
+	bottom_action_bar.add_theme_constant_override("margin_top", 14)
 	cancel_button.visible = true
 	cancel_button.text = "Descartar nueva (+25 Oro) [ESC]"
-	modal_header.text = "RANURAS LLENAS (%d/%d) — REEMPLAZAR POR: %s" % [active.size(), GameManager.MAX_RELIC_SLOTS, str(new_upgrade["title"]).to_upper()]
+	modal_header.add_theme_font_size_override("font_size", 24)
+	modal_header.text = "RANURAS LLENAS (%d/%d) — REEMPLAZAR RELIQUIA" % [active.size(), GameManager.MAX_RELIC_SLOTS]
 	modal_header.modulate = Color(1.0, 0.66, 0.26, 1.0)
+	_ensure_incoming_relic_card(new_upgrade)
 	modal_subheader.visible = true
 	modal_subheader.text = "Haz clic en una reliquia equipada para sustituirla"
 	for child: Node in cards_container.get_children():
 		child.queue_free()
+
+	var built_btns: Array[Button] = []
+	var max_card_h: float = 296.0
 	for i: int in range(active.size()):
 		var opt: Dictionary = active[i]
-		var btn: Button = _build_card(opt, i + 1, false, i)
-		btn.custom_minimum_size = Vector2(180, 275)
-		btn.pivot_offset = Vector2(90, 137)
+		var btn: Button = _build_card(opt, i + 1, false, i, true)
 		for conn: Dictionary in btn.pressed.get_connections():
 			btn.pressed.disconnect(conn["callable"] as Callable)
 		var idx: int = i
@@ -399,18 +505,105 @@ func _show_relic_replace_cards(new_upgrade: Dictionary, active: Array[Dictionary
 			upgrade_overlay.visible = false
 			_is_replace_modal = false
 			_current_options.clear()
+			if _incoming_relic_panel != null:
+				_incoming_relic_panel.visible = false
 			GameManager.replace_relic_at(idx)
 		)
+		max_card_h = maxf(max_card_h, btn.custom_minimum_size.y)
+		built_btns.append(btn)
 		cards_container.add_child(btn)
+
+	for btn: Button in built_btns:
+		btn.custom_minimum_size.y = max_card_h
+		btn.pivot_offset = Vector2(btn.custom_minimum_size.x * 0.5, max_card_h * 0.5)
+
 	upgrade_overlay.visible = true
+
+
+func _ensure_incoming_relic_card(new_upgrade: Dictionary) -> void:
+	if _incoming_relic_panel == null:
+		_incoming_relic_panel = PanelContainer.new()
+		_incoming_relic_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_incoming_relic_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		modal_vbox.add_child(_incoming_relic_panel)
+		modal_vbox.move_child(_incoming_relic_panel, modal_header.get_index() + 1)
+
+	for ch: Node in _incoming_relic_panel.get_children():
+		ch.queue_free()
+
+	var accent: Color = new_upgrade.get("accent", Color(0.95, 0.78, 0.36, 1.0)) as Color
+	var pst: StyleBoxFlat = StyleBoxFlat.new()
+	pst.bg_color = Color(0.08, 0.068, 0.115, 0.96)
+	pst.border_color = accent.lightened(0.14)
+	pst.set_border_width_all(2)
+	pst.set_corner_radius_all(9)
+	pst.shadow_color = Color(accent.r, accent.g, accent.b, 0.28)
+	pst.shadow_size = 10
+	pst.content_margin_left = 14.0
+	pst.content_margin_right = 16.0
+	pst.content_margin_top = 8.0
+	pst.content_margin_bottom = 8.0
+	_incoming_relic_panel.add_theme_stylebox_override("panel", pst)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_incoming_relic_panel.add_child(hb)
+
+	var art: PanelContainer = _make_framed_icon(str(new_upgrade.get("icon", "")), 52, accent, 7)
+	hb.add_child(art)
+
+	var col: VBoxContainer = VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 4)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(col)
+
+	var top_hb: HBoxContainer = HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 8)
+	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(top_hb)
+
+	top_hb.add_child(_make_stat_pill("NUEVA", Color(0.32, 0.88, 0.62, 1.0), 10, false))
+
+	var r_pill: PanelContainer = _make_stat_pill(str(new_upgrade.get("rarity", "")).to_upper(), accent, 10, false)
+	top_hb.add_child(r_pill)
+
+	var t_lbl: Label = Label.new()
+	t_lbl.text = str(new_upgrade.get("title", "Reliquia"))
+	t_lbl.add_theme_font_size_override("font_size", 16)
+	t_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86, 1.0))
+	top_hb.add_child(t_lbl)
+
+	var stats_hb: HBoxContainer = HBoxContainer.new()
+	stats_hb.add_theme_constant_override("separation", 6)
+	stats_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(stats_hb)
+
+	var raw_stats: Variant = new_upgrade.get("stats", [])
+	var stat_list: Array = raw_stats as Array if raw_stats is Array else []
+	for stat_item: Variant in stat_list:
+		stats_hb.add_child(_make_stat_pill(str(stat_item), accent, 11, false))
+
+	_incoming_relic_panel.visible = true
 
 
 func _show_shrine_cards(pacts: Array[Dictionary]) -> void:
 	_is_shrine_modal = true
 	_is_replace_modal = false
-	_current_options = pacts
+	_current_options = pacts.duplicate()
+	if _banner_tween != null and _banner_tween.is_running():
+		_banner_tween.kill()
+	banner_panel.modulate.a = 0.0
+	if _incoming_relic_panel != null:
+		_incoming_relic_panel.visible = false
+	modal_vbox.add_theme_constant_override("separation", 18)
+	cards_container.add_theme_constant_override("separation", 20)
+	bottom_action_bar.visible = true
+	bottom_action_bar.add_theme_constant_override("margin_top", 10)
 	cancel_button.visible = true
 	cancel_button.text = "Rechazar Altar [ESC]"
+	modal_header.add_theme_font_size_override("font_size", 28)
 	modal_header.text = "ALTAR DE SANGRE"
 	modal_header.modulate = Color(1.0, 0.32, 0.32, 1.0)
 	modal_subheader.visible = false
@@ -422,16 +615,29 @@ func _populate_cards(options: Array[Dictionary], is_shrine: bool) -> void:
 	for child: Node in cards_container.get_children():
 		child.queue_free()
 
+	var built_btns: Array[Button] = []
+	var max_h: float = 336.0
 	for i: int in range(options.size()):
 		var opt: Dictionary = options[i]
-		var card: Button = _build_card(opt, i + 1, is_shrine, i)
+		var card: Button = _build_card(opt, i + 1, is_shrine, i, false)
+		max_h = maxf(max_h, card.custom_minimum_size.y)
+		built_btns.append(card)
 		cards_container.add_child(card)
+	for card: Button in built_btns:
+		card.custom_minimum_size.y = max_h
+		card.pivot_offset = Vector2(card.custom_minimum_size.x * 0.5, max_h * 0.5)
 
 
-func _build_card(opt: Dictionary, hotkey_num: int, is_shrine: bool, index: int) -> Button:
+func _build_card(opt: Dictionary, hotkey_num: int, is_shrine: bool, index: int, compact: bool = false) -> Button:
+	var card_w: float = 190.0 if compact else 248.0
+	var base_h: float = 292.0 if compact else 336.0
+	var art_size: int = 104 if compact else 166
+	var h_pad: int = 12 if compact else 14
+	var v_pad: int = 12 if compact else 14
+
 	var btn: Button = Button.new()
-	btn.custom_minimum_size = Vector2(248, 336)
-	btn.pivot_offset = Vector2(124.0, 168.0)
+	btn.custom_minimum_size = Vector2(card_w, base_h)
+	btn.pivot_offset = Vector2(card_w * 0.5, base_h * 0.5)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
@@ -459,20 +665,21 @@ func _build_card(opt: Dictionary, hotkey_num: int, is_shrine: bool, index: int) 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", h_pad)
+	margin.add_theme_constant_override("margin_right", h_pad)
+	margin.add_theme_constant_override("margin_top", v_pad)
+	margin.add_theme_constant_override("margin_bottom", v_pad + 2)
 	btn.add_child(margin)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_theme_constant_override("separation", 10)
+	vbox.add_theme_constant_override("separation", 7 if compact else 10)
 	margin.add_child(vbox)
 
-	# --- Top bar: hotkey pill + rarity/cost pill ---
+	# --- Top bar: hotkey pill + padded rarity/cost pill ---
 	var top_bar: HBoxContainer = HBoxContainer.new()
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_theme_constant_override("separation", 6)
 	vbox.add_child(top_bar)
 
 	var key_badge: PanelContainer = PanelContainer.new()
@@ -482,57 +689,84 @@ func _build_card(opt: Dictionary, hotkey_num: int, is_shrine: bool, index: int) 
 	key_style.border_color = accent
 	key_style.set_border_width_all(1)
 	key_style.set_corner_radius_all(5)
-	key_style.set_content_margin_all(4)
-	key_style.content_margin_left = 8.0
-	key_style.content_margin_right = 8.0
+	key_style.set_content_margin_all(3 if compact else 4)
+	key_style.content_margin_left = 7.0 if compact else 8.0
+	key_style.content_margin_right = 7.0 if compact else 8.0
 	key_badge.add_theme_stylebox_override("panel", key_style)
 	top_bar.add_child(key_badge)
 
 	var key_lbl: Label = Label.new()
 	key_lbl.text = "%d" % hotkey_num
-	key_lbl.add_theme_font_size_override("font_size", 13)
+	key_lbl.add_theme_font_size_override("font_size", 12 if compact else 13)
 	key_lbl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.90, 1.0))
 	key_badge.add_child(key_lbl)
 
 	var badge_text: String = (opt["cost"] as String) if is_shrine else (opt["rarity"] as String)
+	var tag_pad: MarginContainer = MarginContainer.new()
+	tag_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tag_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_pad.add_theme_constant_override("margin_right", 4)
+	top_bar.add_child(tag_pad)
+
 	var tag_lbl: Label = Label.new()
 	tag_lbl.text = badge_text
-	tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tag_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tag_lbl.add_theme_font_size_override("font_size", 12)
+	tag_lbl.add_theme_font_size_override("font_size", 11 if compact else 12)
 	tag_lbl.add_theme_color_override("font_color", accent.lightened(0.22))
-	top_bar.add_child(tag_lbl)
+	tag_pad.add_child(tag_lbl)
 
 	# --- Framed square relic artwork ---
 	var art_center: CenterContainer = CenterContainer.new()
 	art_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(art_center)
 
-	var art_frame: PanelContainer = _make_framed_icon(opt.get("icon", "") as String, 166, accent, 8)
+	var art_frame: PanelContainer = _make_framed_icon(opt.get("icon", "") as String, art_size, accent, 8)
 	art_center.add_child(art_frame)
 
-	# --- Relic Title ---
+	# --- Relic Title (horizontal margin so text never touches card edges) ---
+	var title_pad: MarginContainer = MarginContainer.new()
+	title_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_pad.add_theme_constant_override("margin_left", 4)
+	title_pad.add_theme_constant_override("margin_right", 4)
+	vbox.add_child(title_pad)
+
 	var title_lbl: Label = Label.new()
 	title_lbl.text = opt["title"] as String
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	title_lbl.add_theme_font_size_override("font_size", 18)
+	title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_lbl.custom_minimum_size = Vector2(card_w - float(h_pad * 2) - 8.0, 34.0 if compact else 0.0)
+	title_lbl.add_theme_font_size_override("font_size", 14 if compact else 18)
 	title_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86, 1.0))
-	vbox.add_child(title_lbl)
+	title_pad.add_child(title_lbl)
 
 	# --- Compact visual stat pills ---
 	var stats_box: VBoxContainer = VBoxContainer.new()
 	stats_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stats_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	stats_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stats_box.add_theme_constant_override("separation", 5)
+	stats_box.add_theme_constant_override("separation", 4 if compact else 5)
 	vbox.add_child(stats_box)
 
 	var raw_stats: Variant = opt.get("stats", [])
 	var stat_list: Array = raw_stats as Array if raw_stats is Array else []
+	var max_pill_w: float = card_w - float(h_pad * 2) - 4.0
 	for stat_item: Variant in stat_list:
-		stats_box.add_child(_make_stat_pill(str(stat_item), accent, 13, false))
+		var s_str: String = str(stat_item)
+		var pill: PanelContainer = _make_stat_pill(s_str, accent, 10 if compact else 13, false)
+		var inner_lbl: Label = pill.get_child(0) as Label if pill.get_child_count() > 0 else null
+		if compact and inner_lbl != null and pill.get_combined_minimum_size().x > max_pill_w:
+			inner_lbl.add_theme_font_size_override("font_size", 9)
+			inner_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			inner_lbl.custom_minimum_size = Vector2(max_pill_w - 14.0, 0.0)
+		stats_box.add_child(pill)
+
+	# Dynamically grow card height to fit all children comfortably inside border
+	var needed_h: float = vbox.get_combined_minimum_size().y + float(v_pad * 2 + 8)
+	var final_h: float = maxf(base_h, ceilf(needed_h))
+	btn.custom_minimum_size = Vector2(card_w, final_h)
+	btn.pivot_offset = Vector2(card_w * 0.5, final_h * 0.5)
 
 	# --- Hover lift & staggered pop-in animation (works while paused) ---
 	btn.mouse_entered.connect(func() -> void:
@@ -549,11 +783,13 @@ func _build_card(opt: Dictionary, hotkey_num: int, is_shrine: bool, index: int) 
 
 	btn.scale = Vector2(0.84, 0.84)
 	btn.modulate.a = 0.0
+	var stagger: float = float(index) * (0.025 if compact else 0.06)
+	var anim_dur: float = 0.16 if compact else 0.22
 	var tw_in: Tween = btn.create_tween()
 	tw_in.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw_in.set_parallel(true)
-	tw_in.tween_property(btn, "scale", Vector2.ONE, 0.24).set_delay(float(index) * 0.06).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw_in.tween_property(btn, "modulate:a", 1.0, 0.20).set_delay(float(index) * 0.06)
+	tw_in.tween_property(btn, "scale", Vector2.ONE, anim_dur).set_delay(stagger).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(btn, "modulate:a", 1.0, anim_dur * 0.85).set_delay(stagger)
 
 	var opt_id: String = opt["id"] as String
 	btn.pressed.connect(func() -> void: _pick_option(opt_id))
@@ -572,6 +808,8 @@ func _pick_option(opt_id: String) -> void:
 func _on_cancel_shrine() -> void:
 	upgrade_overlay.visible = false
 	_current_options.clear()
+	if _incoming_relic_panel != null:
+		_incoming_relic_panel.visible = false
 	if _is_replace_modal:
 		_is_replace_modal = false
 		GameManager.discard_pending_relic()
@@ -586,9 +824,13 @@ func _show_game_over() -> void:
 	if _shop_overlay != null:
 		_shop_overlay.visible = false
 	var upgrades_count: int = GameManager.upgrades_collected.size()
-	summary_label.text = "Piso alcanzado: %d / %d\nEnemigos derrotados: %d  |  Jefes vencidos: %d\nOro guardado (70%%): %d  |  Botín conservado: 50%%  |  Acto máx: %d" % [
+	var nm_txt: String = " [PESADILLA]" if GameManager.nightmare_mode else ""
+	summary_label.text = "Piso alcanzado: %d / %d%s  |  Nivel Héroe: %d (+%d XP)\nEnemigos derrotados: %d  |  Jefes vencidos: %d\nOro guardado (70%%): %d  |  Botín: 50%%  |  Acto máx: %d" % [
 		GameManager.current_room_depth,
 		GameManager.MAX_CAMPAIGN_FLOOR,
+		nm_txt,
+		GameManager.hero_level,
+		GameManager.run_xp_gained,
 		GameManager.enemies_killed,
 		GameManager.bosses_defeated,
 		GameManager.gold,
@@ -603,10 +845,12 @@ func _show_victory() -> void:
 	boss_bar_container.visible = false
 	if _shop_overlay != null:
 		_shop_overlay.visible = false
-	victory_summary.text = "¡El Soberano del Piso 50 ha caído!\nEnemigos derrotados: %d  |  Jefes vencidos: %d\nReliquias obtenidas: %d" % [
+	victory_summary.text = "¡El Soberano del Piso 50 ha caído!\nNivel de Héroe: %d (+%d XP)  |  Reliquias: %d\nEnemigos derrotados: %d  |  Jefes vencidos: %d" % [
+		GameManager.hero_level,
+		GameManager.run_xp_gained,
+		GameManager.upgrades_collected.size(),
 		GameManager.enemies_killed,
 		GameManager.bosses_defeated,
-		GameManager.upgrades_collected.size()
 	]
 	victory_overlay.visible = true
 
@@ -654,66 +898,398 @@ func _on_run_restarted() -> void:
 # =============================================================================
 
 func _build_campaign_hud_widgets() -> void:
+	var margin_root: MarginContainer = $MarginContainer
 	var top_left: VBoxContainer = $MarginContainer/TopLeft
-	_campaign_strip = VBoxContainer.new()
-	_campaign_strip.add_theme_constant_override("separation", 4)
-	top_left.add_child(_campaign_strip)
 
-	var row_gold: HBoxContainer = HBoxContainer.new()
-	row_gold.add_theme_constant_override("separation", 14)
-	_campaign_strip.add_child(row_gold)
+	# --- 1. TOP-LEFT VITAL BLOCK: HP (Large) -> DASH (Medium) -> XP/Level (Slim) -> Discrete Collapsible Stats ---
+	_xp_row = HBoxContainer.new()
+	_xp_row.custom_minimum_size = Vector2(262, 16)
+	_xp_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_xp_row.add_theme_constant_override("separation", 6)
+	_xp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_left.add_child(_xp_row)
+	top_left.move_child(_xp_row, dash_bar.get_index() + 1)
 
-	_gold_lbl = Label.new()
-	_gold_lbl.add_theme_font_size_override("font_size", 14)
-	_gold_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.30, 1.0))
-	row_gold.add_child(_gold_lbl)
+	var lvl_badge: PanelContainer = PanelContainer.new()
+	lvl_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lvl_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbst: StyleBoxFlat = StyleBoxFlat.new()
+	lbst.bg_color = Color(0.11, 0.075, 0.17, 0.94)
+	lbst.border_color = Color(0.78, 0.62, 0.34, 0.92)
+	lbst.set_border_width_all(1)
+	lbst.set_corner_radius_all(4)
+	lbst.content_margin_left = 6.0
+	lbst.content_margin_right = 6.0
+	lbst.content_margin_top = 0.0
+	lbst.content_margin_bottom = 0.0
+	lvl_badge.add_theme_stylebox_override("panel", lbst)
+	_xp_row.add_child(lvl_badge)
 
-	var flask_row: HBoxContainer = HBoxContainer.new()
-	flask_row.add_theme_constant_override("separation", 5)
-	row_gold.add_child(flask_row)
+	_lvl_badge_lbl = Label.new()
+	_lvl_badge_lbl.text = "NV.1"
+	_lvl_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_lvl_badge_lbl.add_theme_font_size_override("font_size", 10)
+	_lvl_badge_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.44, 1.0))
+	lvl_badge.add_child(_lvl_badge_lbl)
 
-	_flask_icon_rect = TextureRect.new()
-	_flask_icon_rect.custom_minimum_size = Vector2(20, 20)
-	_flask_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_flask_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	if ResourceLoader.exists("res://assets/icons/shop/icon_blood_flask.png"):
-		_flask_icon_rect.texture = load("res://assets/icons/shop/icon_blood_flask.png") as Texture2D
-	flask_row.add_child(_flask_icon_rect)
+	_xp_bar = ProgressBar.new()
+	_xp_bar.custom_minimum_size = Vector2(138, 9)
+	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_xp_bar.min_value = 0.0
+	_xp_bar.max_value = 100.0
+	_xp_bar.show_percentage = false
+	var xp_bg: StyleBoxFlat = StyleBoxFlat.new()
+	xp_bg.bg_color = Color(0.06, 0.045, 0.10, 0.92)
+	xp_bg.border_color = Color(0.66, 0.48, 0.92, 0.88)
+	xp_bg.set_border_width_all(1)
+	xp_bg.set_corner_radius_all(3)
+	var xp_fill: StyleBoxFlat = StyleBoxFlat.new()
+	xp_fill.bg_color = Color(0.62, 0.36, 0.95, 0.98)
+	xp_fill.set_corner_radius_all(2)
+	_xp_bar.add_theme_stylebox_override("background", xp_bg)
+	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
+	_xp_row.add_child(_xp_bar)
 
-	_flask_lbl = Label.new()
-	_flask_lbl.add_theme_font_size_override("font_size", 13)
-	flask_row.add_child(_flask_lbl)
+	_xp_lbl = Label.new()
+	_xp_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_xp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_xp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_xp_lbl.add_theme_font_size_override("font_size", 10)
+	_xp_lbl.add_theme_color_override("font_color", Color(0.84, 0.78, 0.96, 0.92))
+	_xp_row.add_child(_xp_lbl)
 
-	_loot_lbl = Label.new()
-	_loot_lbl.add_theme_font_size_override("font_size", 12)
-	_campaign_strip.add_child(_loot_lbl)
+	# Style StatsLabel as a sleek low-opacity collapsible strip (keeps exact node path StatsLabel!)
+	var st_pill: StyleBoxFlat = StyleBoxFlat.new()
+	st_pill.bg_color = Color(0.05, 0.045, 0.075, 0.56)
+	st_pill.border_color = Color(0.54, 0.50, 0.60, 0.28)
+	st_pill.set_border_width_all(1)
+	st_pill.set_corner_radius_all(5)
+	st_pill.content_margin_left = 8.0
+	st_pill.content_margin_right = 24.0
+	st_pill.content_margin_top = 2.0
+	st_pill.content_margin_bottom = 2.0
+	stats_label.add_theme_stylebox_override("normal", st_pill)
+	stats_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	stats_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	stats_label.tooltip_text = "Clic o [TAB] para contraer/expandir estadísticas"
+	stats_label.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton:
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_toggle_stats_collapsed()
+	)
+	var caret_lbl: Label = Label.new()
+	caret_lbl.text = "▾"
+	caret_lbl.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	caret_lbl.offset_left = -16.0
+	caret_lbl.offset_right = -6.0
+	caret_lbl.offset_top = -7.0
+	caret_lbl.offset_bottom = 7.0
+	caret_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	caret_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caret_lbl.add_theme_font_size_override("font_size", 10)
+	caret_lbl.add_theme_color_override("font_color", Color(0.74, 0.72, 0.76, 0.78))
+	stats_label.add_child(caret_lbl)
 
-	var w_row: HBoxContainer = HBoxContainer.new()
-	w_row.add_theme_constant_override("separation", 6)
-	_campaign_strip.add_child(w_row)
+	_stats_collapsed_btn = Button.new()
+	_stats_collapsed_btn.text = "▸ Stats [TAB]"
+	_stats_collapsed_btn.visible = false
+	_stats_collapsed_btn.modulate = Color(1.0, 1.0, 1.0, 0.68)
+	_stats_collapsed_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_stats_collapsed_btn.custom_minimum_size = Vector2(98, 20)
+	_stats_collapsed_btn.focus_mode = Control.FOCUS_NONE
+	_stats_collapsed_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_shop_btn(_stats_collapsed_btn, Color(0.62, 0.60, 0.68, 1.0), false, false)
+	_stats_collapsed_btn.add_theme_font_size_override("font_size", 10)
+	_stats_collapsed_btn.pressed.connect(_toggle_stats_collapsed)
+	top_left.add_child(_stats_collapsed_btn)
+	top_left.move_child(_stats_collapsed_btn, stats_label.get_index() + 1)
+
+	# --- 2. BOTTOM-LEFT ACTIVE EQUIPMENT: Highlighted Weapon Slot + Smaller Flask [Q] Slot + Secondary Statuses ---
+	_bottom_left_dock = VBoxContainer.new()
+	_bottom_left_dock.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_bottom_left_dock.size_flags_vertical = Control.SIZE_SHRINK_END
+	_bottom_left_dock.alignment = BoxContainer.ALIGNMENT_END
+	_bottom_left_dock.add_theme_constant_override("separation", 5)
+	_bottom_left_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin_root.add_child(_bottom_left_dock)
+
+	var slots_row: HBoxContainer = HBoxContainer.new()
+	slots_row.add_theme_constant_override("separation", 8)
+	slots_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bottom_left_dock.add_child(slots_row)
+
+	# Featured square slot for equipped sword
+	_weapon_slot_panel = PanelContainer.new()
+	_weapon_slot_panel.custom_minimum_size = Vector2(64, 64)
+	_weapon_slot_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+	_weapon_slot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wp_st: StyleBoxFlat = StyleBoxFlat.new()
+	wp_st.bg_color = Color(0.055, 0.045, 0.082, 0.94)
+	wp_st.border_color = Color(0.92, 0.74, 0.34, 0.94)
+	wp_st.set_border_width_all(2)
+	wp_st.set_corner_radius_all(9)
+	wp_st.shadow_color = Color(0.92, 0.74, 0.34, 0.28)
+	wp_st.shadow_size = 8
+	wp_st.set_content_margin_all(6)
+	_weapon_slot_panel.add_theme_stylebox_override("panel", wp_st)
+	slots_row.add_child(_weapon_slot_panel)
+
+	var wp_inner: Control = Control.new()
+	wp_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wp_inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wp_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_weapon_slot_panel.add_child(wp_inner)
 
 	_weapon_icon_rect = TextureRect.new()
-	_weapon_icon_rect.custom_minimum_size = Vector2(22, 22)
+	_weapon_icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_weapon_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_weapon_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	w_row.add_child(_weapon_icon_rect)
+	_weapon_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wp_inner.add_child(_weapon_icon_rect)
+
+	_weapon_lvl_badge = PanelContainer.new()
+	_weapon_lvl_badge.visible = false
+	_weapon_lvl_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_weapon_lvl_badge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_weapon_lvl_badge.offset_left = -24.0
+	_weapon_lvl_badge.offset_top = -17.0
+	_weapon_lvl_badge.offset_right = 2.0
+	_weapon_lvl_badge.offset_bottom = 2.0
+	var wl_st: StyleBoxFlat = StyleBoxFlat.new()
+	wl_st.bg_color = Color(0.11, 0.08, 0.04, 0.96)
+	wl_st.border_color = Color(0.96, 0.78, 0.32, 0.92)
+	wl_st.set_border_width_all(1)
+	wl_st.set_corner_radius_all(4)
+	wl_st.content_margin_left = 4.0
+	wl_st.content_margin_right = 4.0
+	_weapon_lvl_badge.add_theme_stylebox_override("panel", wl_st)
+	wp_inner.add_child(_weapon_lvl_badge)
+
+	_weapon_lvl_lbl = Label.new()
+	_weapon_lvl_lbl.text = "+1"
+	_weapon_lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_weapon_lvl_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_weapon_lvl_lbl.add_theme_font_size_override("font_size", 10)
+	_weapon_lvl_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.38, 1.0))
+	_weapon_lvl_badge.add_child(_weapon_lvl_lbl)
+
+	# Smaller Flask [Q] slot beside weapon slot
+	var flask_col: VBoxContainer = VBoxContainer.new()
+	flask_col.size_flags_vertical = Control.SIZE_SHRINK_END
+	flask_col.add_theme_constant_override("separation", 2)
+	flask_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slots_row.add_child(flask_col)
+
+	var flask_cap: Label = Label.new()
+	flask_cap.text = "FRASCO"
+	flask_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	flask_cap.add_theme_font_size_override("font_size", 9)
+	flask_cap.add_theme_color_override("font_color", Color(0.86, 0.72, 0.74, 0.86))
+	flask_col.add_child(flask_cap)
+
+	_flask_slot_panel = PanelContainer.new()
+	_flask_slot_panel.custom_minimum_size = Vector2(52, 52)
+	_flask_slot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fl_st: StyleBoxFlat = StyleBoxFlat.new()
+	fl_st.bg_color = Color(0.06, 0.032, 0.048, 0.92)
+	fl_st.border_color = Color(0.92, 0.30, 0.38, 0.90)
+	fl_st.set_border_width_all(1)
+	fl_st.set_corner_radius_all(8)
+	fl_st.set_content_margin_all(5)
+	_flask_slot_panel.add_theme_stylebox_override("panel", fl_st)
+	flask_col.add_child(_flask_slot_panel)
+
+	var fl_inner: Control = Control.new()
+	fl_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fl_inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fl_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flask_slot_panel.add_child(fl_inner)
+
+	_flask_icon_rect = TextureRect.new()
+	_flask_icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flask_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_flask_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_flask_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://assets/icons/shop/icon_blood_flask.png"):
+		_flask_icon_rect.texture = load("res://assets/icons/shop/icon_blood_flask.png") as Texture2D
+	fl_inner.add_child(_flask_icon_rect)
+
+	var q_badge: PanelContainer = PanelContainer.new()
+	q_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	q_badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	q_badge.offset_left = -2.0
+	q_badge.offset_top = -2.0
+	q_badge.offset_right = 15.0
+	q_badge.offset_bottom = 14.0
+	var qb_st: StyleBoxFlat = StyleBoxFlat.new()
+	qb_st.bg_color = Color(0.11, 0.10, 0.16, 0.96)
+	qb_st.border_color = Color(0.84, 0.68, 0.38, 0.92)
+	qb_st.set_border_width_all(1)
+	qb_st.set_corner_radius_all(4)
+	qb_st.content_margin_left = 3.0
+	qb_st.content_margin_right = 3.0
+	q_badge.add_theme_stylebox_override("panel", qb_st)
+	fl_inner.add_child(q_badge)
+
+	var q_lbl: Label = Label.new()
+	q_lbl.text = "Q"
+	q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	q_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	q_lbl.add_theme_font_size_override("font_size", 9)
+	q_lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.46, 1.0))
+	q_badge.add_child(q_lbl)
+
+	var fl_cnt_bg: PanelContainer = PanelContainer.new()
+	fl_cnt_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fl_cnt_bg.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	fl_cnt_bg.offset_left = -25.0
+	fl_cnt_bg.offset_top = -15.0
+	fl_cnt_bg.offset_right = 2.0
+	fl_cnt_bg.offset_bottom = 2.0
+	var fc_st: StyleBoxFlat = StyleBoxFlat.new()
+	fc_st.bg_color = Color(0.08, 0.04, 0.06, 0.95)
+	fc_st.border_color = Color(0.76, 0.28, 0.36, 0.78)
+	fc_st.set_border_width_all(1)
+	fc_st.set_corner_radius_all(4)
+	fc_st.content_margin_left = 3.0
+	fc_st.content_margin_right = 3.0
+	fl_cnt_bg.add_theme_stylebox_override("panel", fc_st)
+	fl_inner.add_child(fl_cnt_bg)
+
+	_flask_lbl = Label.new()
+	_flask_lbl.text = "2/3"
+	_flask_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_flask_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_flask_lbl.add_theme_font_size_override("font_size", 10)
+	fl_cnt_bg.add_child(_flask_lbl)
+
+	# Weapon title nameplate cleanly beneath slots
+	var w_name_pill: PanelContainer = PanelContainer.new()
+	w_name_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	w_name_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wnp_st: StyleBoxFlat = StyleBoxFlat.new()
+	wnp_st.bg_color = Color(0.055, 0.048, 0.08, 0.84)
+	wnp_st.border_color = Color(0.68, 0.54, 0.28, 0.52)
+	wnp_st.set_border_width_all(1)
+	wnp_st.set_corner_radius_all(5)
+	wnp_st.content_margin_left = 8.0
+	wnp_st.content_margin_right = 8.0
+	wnp_st.content_margin_top = 2.0
+	wnp_st.content_margin_bottom = 2.0
+	w_name_pill.add_theme_stylebox_override("panel", wnp_st)
+	_bottom_left_dock.add_child(w_name_pill)
 
 	_weapon_lbl = Label.new()
-	_weapon_lbl.add_theme_font_size_override("font_size", 13)
-	_weapon_lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.82, 1.0))
-	w_row.add_child(_weapon_lbl)
+	_weapon_lbl.add_theme_font_size_override("font_size", 12)
+	_weapon_lbl.add_theme_color_override("font_color", Color(0.96, 0.90, 0.78, 1.0))
+	w_name_pill.add_child(_weapon_lbl)
+
+	# Secondary buff/item statuses row (Linterna, Sello, Bomba, Aceite, Escarcha)
+	_gadget_chips_row = HBoxContainer.new()
+	_gadget_chips_row.visible = false
+	_gadget_chips_row.add_theme_constant_override("separation", 6)
+	_gadget_chips_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bottom_left_dock.add_child(_gadget_chips_row)
 
 	_gadget_hud_lbl = Label.new()
 	_gadget_hud_lbl.visible = false
-	_gadget_hud_lbl.add_theme_font_size_override("font_size", 12)
-	_gadget_hud_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34, 1.0))
-	_campaign_strip.add_child(_gadget_hud_lbl)
+	_bottom_left_dock.add_child(_gadget_hud_lbl)
 
+	# --- 3. TOP-RIGHT: Floor / Nightmare / Chamber + Economy & Loot Panel ---
 	var top_right: VBoxContainer = $MarginContainer/TopRight
+	_nightmare_lbl = Label.new()
+	_nightmare_lbl.visible = false
+	_nightmare_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_nightmare_lbl.add_theme_font_size_override("font_size", 12)
+	_nightmare_lbl.add_theme_color_override("font_color", Color(0.98, 0.32, 0.44, 1.0))
+	top_right.add_child(_nightmare_lbl)
+
 	_chamber_lbl = Label.new()
 	_chamber_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_chamber_lbl.add_theme_font_size_override("font_size", 13)
 	top_right.add_child(_chamber_lbl)
+
+	_econ_panel = PanelContainer.new()
+	_econ_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_econ_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ec_st: StyleBoxFlat = StyleBoxFlat.new()
+	ec_st.bg_color = Color(0.055, 0.048, 0.08, 0.84)
+	ec_st.border_color = Color(0.70, 0.56, 0.28, 0.58)
+	ec_st.set_border_width_all(1)
+	ec_st.set_corner_radius_all(7)
+	ec_st.content_margin_left = 10.0
+	ec_st.content_margin_right = 10.0
+	ec_st.content_margin_top = 6.0
+	ec_st.content_margin_bottom = 6.0
+	_econ_panel.add_theme_stylebox_override("panel", ec_st)
+	top_right.add_child(_econ_panel)
+
+	var ec_vb: VBoxContainer = VBoxContainer.new()
+	ec_vb.add_theme_constant_override("separation", 4)
+	ec_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_econ_panel.add_child(ec_vb)
+
+	var econ_row: HBoxContainer = HBoxContainer.new()
+	econ_row.alignment = BoxContainer.ALIGNMENT_END
+	econ_row.add_theme_constant_override("separation", 12)
+	econ_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ec_vb.add_child(econ_row)
+
+	var gold_box: HBoxContainer = HBoxContainer.new()
+	gold_box.add_theme_constant_override("separation", 5)
+	gold_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	econ_row.add_child(gold_box)
+
+	var gold_ico: TextureRect = TextureRect.new()
+	gold_ico.custom_minimum_size = Vector2(18, 18)
+	gold_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gold_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gold_ico.texture = _create_gold_coin_texture()
+	gold_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gold_box.add_child(gold_ico)
+
+	_gold_lbl = Label.new()
+	_gold_lbl.add_theme_font_size_override("font_size", 13)
+	_gold_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.30, 1.0))
+	gold_box.add_child(_gold_lbl)
+
+	var cores_box: HBoxContainer = HBoxContainer.new()
+	cores_box.add_theme_constant_override("separation", 5)
+	cores_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	econ_row.add_child(cores_box)
+
+	var core_ico: TextureRect = TextureRect.new()
+	core_ico.custom_minimum_size = Vector2(18, 18)
+	core_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	core_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	core_ico.texture = _resolve_texture("res://assets/icons/loot/loot_boss_heart.png", "")
+	core_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cores_box.add_child(core_ico)
+
+	_cores_lbl = Label.new()
+	_cores_lbl.add_theme_font_size_override("font_size", 13)
+	cores_box.add_child(_cores_lbl)
+
+	var loot_row: HBoxContainer = HBoxContainer.new()
+	loot_row.alignment = BoxContainer.ALIGNMENT_END
+	loot_row.add_theme_constant_override("separation", 5)
+	loot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ec_vb.add_child(loot_row)
+
+	var loot_ico: TextureRect = TextureRect.new()
+	loot_ico.custom_minimum_size = Vector2(17, 17)
+	loot_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	loot_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	loot_ico.texture = _resolve_texture("res://assets/icons/loot/loot_skeleton_skull.png", "")
+	loot_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	loot_row.add_child(loot_ico)
+
+	_loot_lbl = Label.new()
+	_loot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_loot_lbl.add_theme_font_size_override("font_size", 12)
+	loot_row.add_child(_loot_lbl)
 
 	var go_vbox: VBoxContainer = $GameOverOverlay/CenterBox/Panel/VBox
 	_act_retry_box = HBoxContainer.new()
@@ -741,6 +1317,74 @@ func _build_campaign_hud_widgets() -> void:
 	vic_row.add_child(vic_menu_btn)
 
 	_build_camera_hud_bar()
+
+
+func _toggle_stats_collapsed() -> void:
+	_stats_collapsed = not _stats_collapsed
+	if stats_label != null:
+		stats_label.visible = not _stats_collapsed
+	if _stats_collapsed_btn != null:
+		_stats_collapsed_btn.visible = _stats_collapsed
+
+
+func _make_hud_mini_chip(text: String, icon_path: String, accent: Color) -> PanelContainer:
+	var p: PanelContainer = PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color(0.05, 0.045, 0.075, 0.82)
+	st.border_color = Color(accent.r, accent.g, accent.b, 0.56)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(5)
+	st.content_margin_left = 6.0
+	st.content_margin_right = 7.0
+	st.content_margin_top = 2.0
+	st.content_margin_bottom = 2.0
+	p.add_theme_stylebox_override("panel", st)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(hb)
+
+	var tex: Texture2D = _resolve_texture(icon_path, "")
+	if tex != null:
+		var tr: TextureRect = TextureRect.new()
+		tr.custom_minimum_size = Vector2(14, 14)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture = tex
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(tr)
+
+	var lbl: Label = Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", accent.lightened(0.20))
+	hb.add_child(lbl)
+	return p
+
+
+func _create_gold_coin_texture() -> ImageTexture:
+	var img: Image = Image.create(28, 28, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var c: Vector2 = Vector2(13.5, 13.5)
+	for y: int in range(28):
+		for x: int in range(28):
+			var p: Vector2 = Vector2(float(x), float(y))
+			var d: float = p.distance_to(c)
+			if d <= 12.2:
+				var col: Color
+				if d > 10.6:
+					col = Color(0.56, 0.36, 0.08, 1.0)
+				elif d > 8.6:
+					col = Color(0.98, 0.78, 0.22, 1.0)
+				else:
+					var shine: float = clampf(1.0 - p.distance_to(Vector2(10.0, 9.5)) * 0.09, 0.0, 1.0)
+					col = Color(0.88, 0.64, 0.14, 1.0).lerp(Color(1.0, 0.94, 0.56, 1.0), shine * 0.75)
+					if absf(float(x) - 13.5) < 1.3 and absf(float(y) - 13.5) < 4.5:
+						col = col.darkened(0.22)
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 func _build_camera_hud_bar() -> void:
@@ -1457,12 +2101,13 @@ func _refresh_pause_overlay() -> void:
 		_pause_weapon_icon.texture = _resolve_texture(str(w.get("icon", "")), str(w.get("fallback_icon", "")))
 	if _pause_summary_lbl != null:
 		var biome: Dictionary = GameManager.get_biome_data(GameManager.current_room_depth)
-		var act_n: int = int(biome.get("act", ((maxi(1, GameManager.current_room_depth) - 1) / 10) + 1))
-		_pause_summary_lbl.text = "Piso %d / %d  •  Acto %d (%s)" % [
+		var nm_str: String = " [Pesadilla]" if GameManager.nightmare_mode else ""
+		_pause_summary_lbl.text = "Nv. %d  •  Piso %d/%d  •  %s%s" % [
+			GameManager.hero_level,
 			GameManager.current_room_depth,
 			GameManager.MAX_CAMPAIGN_FLOOR,
-			act_n,
 			str(biome.get("name", "Cripta")),
+			nm_str,
 		]
 	if _pause_gold_lbl != null:
 		_pause_gold_lbl.text = "Oro: %d" % GameManager.gold
@@ -1884,7 +2529,7 @@ func _build_shop_weapons_tab(body: VBoxContainer) -> void:
 	var f_loot: Dictionary = f_cost.get("loot", {}) as Dictionary
 	var f_btn: String = "FORJA MÁX (+10)" if f_maxed else "FORJAR +%d • %d ORO" % [w_lvl + 1, f_g]
 	var f_dis: bool = f_maxed or GameManager.gold < f_g or GameManager.boss_cores < f_c or not GameManager.can_afford_loot(f_loot)
-	var f_pills: Array[String] = ["+%d → +%d" % [w_lvl, w_lvl + 1], "+12% DAÑO"]
+	var f_pills: Array[String] = ["+%d → +%d" % [w_lvl, w_lvl + 1], "+%d%% DAÑO" % int(roundf(GameManager.FORGE_DMG_BONUS_RATE * 100.0))]
 	if f_maxed:
 		f_pills = ["NIVEL +10", "POTENCIA MÁX"]
 	var forge_card: PanelContainer = _make_shop_duo_card(
@@ -1906,7 +2551,7 @@ func _build_shop_weapons_tab(body: VBoxContainer) -> void:
 	var flask_dis: bool = flask_full or GameManager.gold < GameManager.FLASK_COST
 	var flask_card: PanelContainer = _make_shop_duo_card(
 		"Frasco de Sangre [Q]",
-		["+38% VIDA", "CARGAS %d/%d" % [GameManager.flask_charges, GameManager.MAX_FLASKS]],
+		["+%d%% VIDA" % int(roundf(GameManager.FLASK_HEAL_RATIO * 100.0)), "CARGAS %d/%d" % [GameManager.flask_charges, GameManager.MAX_FLASKS]],
 		"res://assets/icons/shop/icon_blood_flask.png",
 		Color(0.92, 0.24, 0.30, 1.0),
 		"LLENO" if flask_full else "COMPRAR • %d ORO" % GameManager.FLASK_COST,

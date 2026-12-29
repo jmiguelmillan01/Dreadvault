@@ -65,6 +65,8 @@ var _burn_dps: float = 0.0
 var _burn_tick: float = 0.0
 var _chill_timer: float = 0.0
 var _chill_slow: float = 0.0
+var _totem_buff_timer: float = 0.0
+var _xp_reward: int = 18
 
 # Exaggerated procedural animation & situational VFX state
 var _anim_time: float = 0.0
@@ -120,15 +122,18 @@ func _ready() -> void:
 func configure_for_depth(depth: int, player_ref: Player, boss_name_override: String = "", make_elite: bool = false) -> void:
 	_target = player_ref
 	is_elite = make_elite and not is_boss
-	var f: float = float(maxi(depth - 1, 0))
-	var hp_scale: float = 1.0 + f * 0.16
-	var dmg_scale: float = (1.0 + f * 0.07) * GameManager.enemy_damage_mult
+	var eff_depth: int = GameManager.get_effective_enemy_depth(depth)
+	var f: float = float(maxi(eff_depth - 1, 0))
+	var hp_scale: float = 1.0 + f * 0.14 + pow(f, 1.32) * 0.032
+	var dmg_scale: float = (1.0 + f * 0.042) * GameManager.enemy_damage_mult
+	var base_xp: int = 18
 
 	match archetype:
 		"archer":
-			max_health = 42.0 * hp_scale
-			attack_damage = 12.0 * dmg_scale
+			max_health = 40.0 * hp_scale
+			attack_damage = 10.5 * dmg_scale
 			move_speed = 3.2 + minf(f * 0.04, 1.2)
+			base_xp = 16
 			_is_ranged = true
 			_attack_range = 8.8
 			_preferred_min_dist = 4.6
@@ -136,9 +141,10 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_attack_duration = 0.18
 			_cooldown_duration = 1.12
 		"necromancer":
-			max_health = 62.0 * hp_scale
-			attack_damage = 14.0 * dmg_scale
+			max_health = 64.0 * hp_scale
+			attack_damage = 13.0 * dmg_scale
 			move_speed = 2.7 + minf(f * 0.03, 1.0)
+			base_xp = 24
 			_is_ranged = true
 			_attack_range = 9.5
 			_preferred_min_dist = 5.2
@@ -146,9 +152,10 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_attack_duration = 0.22
 			_cooldown_duration = 1.38
 		"brute":
-			max_health = 130.0 * hp_scale
-			attack_damage = 24.0 * dmg_scale
+			max_health = 118.0 * hp_scale
+			attack_damage = 18.5 * dmg_scale
 			move_speed = 2.5 + minf(f * 0.03, 1.1)
+			base_xp = 38
 			_attack_range = 2.5
 			_hit_range = 3.2
 			_aoe_radius = 3.1
@@ -158,8 +165,9 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_knockback_resist = 0.25
 		"wraith":
 			max_health = 52.0 * hp_scale
-			attack_damage = 17.0 * dmg_scale
+			attack_damage = 14.5 * dmg_scale
 			move_speed = 5.0 + minf(f * 0.05, 1.8)
+			base_xp = 26
 			_attack_range = 2.4
 			_hit_range = 2.65
 			_windup_duration = 0.34
@@ -167,9 +175,11 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_cooldown_duration = 0.52
 		"boss_warden":
 			is_boss = true
-			max_health = (320.0 + f * 32.0)
-			attack_damage = 24.0 * dmg_scale
+			var boss_act: float = float(maxi((eff_depth - 1) / 10, 0))
+			max_health = 460.0 + f * 48.0 + pow(boss_act, 1.45) * 260.0
+			attack_damage = 22.0 * dmg_scale
 			move_speed = 3.6 + minf(f * 0.03, 1.4)
+			base_xp = 140
 			_attack_range = 3.2
 			_hit_range = 3.8
 			_aoe_radius = 3.6
@@ -179,9 +189,10 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_knockback_resist = 0.15
 		"boss_dreadlord":
 			is_boss = true
-			max_health = (950.0 + f * 24.0)
-			attack_damage = 30.0 * dmg_scale
+			max_health = 1750.0 + f * 68.0
+			attack_damage = 24.5 * dmg_scale
 			move_speed = 4.0 + minf(f * 0.02, 1.5)
+			base_xp = 320
 			_attack_range = 3.6
 			_hit_range = 4.2
 			_aoe_radius = 4.0
@@ -190,9 +201,10 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_cooldown_duration = 0.76
 			_knockback_resist = 0.10
 		_:  # "skeleton"
-			max_health = 55.0 * hp_scale
-			attack_damage = 14.0 * dmg_scale
+			max_health = 56.0 * hp_scale
+			attack_damage = 12.0 * dmg_scale
 			move_speed = 3.4 + minf(f * 0.04, 1.5)
+			base_xp = 18
 			_attack_range = 1.95
 			_hit_range = 2.25
 			_windup_duration = 0.36
@@ -200,11 +212,23 @@ func configure_for_depth(depth: int, player_ref: Player, boss_name_override: Str
 			_cooldown_duration = 0.60
 
 	if is_elite:
-		max_health *= 1.75
-		attack_damage *= 1.22
+		max_health *= 1.50
+		attack_damage *= 1.15
 		move_speed *= 1.18
 		visual_root.scale = Vector3(1.20, 1.20, 1.20)
 		_refresh_overlay()
+
+	if GameManager.nightmare_mode:
+		max_health *= 1.25
+		attack_damage *= 1.15
+		move_speed *= 1.08
+
+	var xp_val: float = float(base_xp) + float(eff_depth) * 1.4
+	if is_elite:
+		xp_val *= 1.65
+	if GameManager.nightmare_mode:
+		xp_val *= 1.65
+	_xp_reward = int(roundf(xp_val))
 
 	current_health = max_health
 	_update_health_bar()
@@ -259,6 +283,7 @@ func _physics_process(delta: float) -> void:
 	var dir_to_player: Vector3 = to_player.normalized() if dist_to_player > 0.001 else Vector3.FORWARD
 	var chill_move_mult: float = (1.0 - _chill_slow) if _chill_timer > 0.0 else 1.0
 	var chill_action_rate: float = (1.0 - _chill_slow * 0.55) if _chill_timer > 0.0 else 1.0
+	var totem_mult: float = 1.18 if _totem_buff_timer > 0.0 else 1.0
 
 	match _state:
 		State.IDLE:
@@ -281,7 +306,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				desired_dir = (dir_to_player + sep * 0.65).normalized()
 
-			var spd: float = move_speed * spd_factor * chill_move_mult * (1.22 if _phase_two else 1.0)
+			var spd: float = move_speed * spd_factor * chill_move_mult * totem_mult * (1.22 if _phase_two else 1.0)
 			velocity.x = lerpf(velocity.x, desired_dir.x * spd, clampf(delta * 12.0, 0.0, 1.0)) + _knockback_velocity.x
 			velocity.z = lerpf(velocity.z, desired_dir.z * spd, clampf(delta * 12.0, 0.0, 1.0)) + _knockback_velocity.z
 			_face_direction(dir_to_player, delta)
@@ -853,7 +878,7 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 			VFX.spawn_burst(global_position, Color(0.28, 0.98, 0.48, 1.0), 8, 1.3, 0.11)
 			for angle_deg: float in [-18.0, 0.0, 18.0]:
 				var spread_dir: Vector3 = dir_to_player.rotated(Vector3.UP, deg_to_rad(angle_deg))
-				_fire_projectile(spread_dir, 9.5, attack_damage, "spectral_orb")
+				_fire_projectile(spread_dir, 9.5, attack_damage * 0.72, "spectral_orb")
 			if _attack_counter % 3 == 0:
 				var summon_pos: Vector3 = global_position + dir_to_player * 1.6
 				VFX.spawn_summon_beam(summon_pos, Color(0.22, 0.98, 0.48, 0.92))
@@ -870,7 +895,7 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 				else:
 					fan.assign([-22.0, 0.0, 22.0])
 				for deg: float in fan:
-					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 11.0, attack_damage * 0.85, "warden_flame")
+					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 11.0, attack_damage * 0.72, "warden_flame")
 			else:
 				GameManager.play_sfx_at("boss_slam", global_position, 0.08)
 				GameManager.request_camera_shake(0.32, 0.24)
@@ -886,13 +911,13 @@ func _enter_attack(dir_to_player: Vector3) -> void:
 				var rays: int = 10 if _phase_two else 8
 				for i: int in range(rays):
 					var ang: float = (float(i) / float(rays)) * TAU
-					_fire_projectile(Vector3(cos(ang), 0.0, sin(ang)), 10.2, attack_damage * 0.85, "dread_crimson")
+					_fire_projectile(Vector3(cos(ang), 0.0, sin(ang)), 10.2, attack_damage * 0.72, "dread_crimson")
 			elif pattern == 2:
 				_has_dealt_hit = true
 				GameManager.play_sfx_at("fire_volley", global_position, 0.08)
 				VFX.spawn_burst(global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.18, 0.22, 1.0), 10, 1.6, 0.12)
 				for deg: float in [-24.0, -12.0, 0.0, 12.0, 24.0]:
-					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 12.0, attack_damage * 0.8, "dread_crimson")
+					_fire_projectile(dir_to_player.rotated(Vector3.UP, deg_to_rad(deg)), 12.0, attack_damage * 0.72, "dread_crimson")
 				if _phase_two:
 					var guard_pos: Vector3 = global_position + Vector3(randf_range(-2.5, 2.5), 0.0, randf_range(-2.5, 2.5))
 					VFX.spawn_summon_beam(guard_pos, Color(0.98, 0.16, 0.22, 0.92))
@@ -987,6 +1012,9 @@ func _die(knockback_impulse: Vector3) -> void:
 		VFX.spawn_dust(global_position, Color(0.45, 0.40, 0.38, 0.6), 4)
 
 	GameManager.register_enemy_killed(is_boss)
+	GameManager.add_hero_xp(_xp_reward)
+	if is_boss or is_elite:
+		VFX.spawn_floating_text(global_position + Vector3(0.0, 1.35, 0.0), "+%d XP" % _xp_reward, Color(0.84, 0.58, 1.0, 1.0), is_boss)
 	_spawn_death_loot_drops()
 	died.emit(self)
 
@@ -1156,7 +1184,13 @@ func apply_chill(slow_ratio: float, duration: float) -> void:
 		_refresh_overlay()
 
 
+func apply_blood_totem_buff() -> void:
+	_totem_buff_timer = 1.25
+
+
 func _update_status_effects(delta: float) -> void:
+	if _totem_buff_timer > 0.0:
+		_totem_buff_timer = maxf(_totem_buff_timer - delta, 0.0)
 	if _chill_timer > 0.0:
 		_chill_timer = maxf(_chill_timer - delta, 0.0)
 		if _chill_timer <= 0.0:
@@ -1246,10 +1280,10 @@ func _spawn_death_loot_drops() -> void:
 	if randf() < drop_chance:
 		_spawn_single_drop(container, "loot", loot_id, (2 if is_elite else 1) + extra_qty)
 
-	if is_elite and depth >= 6 and (depth >= 16 or randf() < 0.70):
+	if (is_elite or GameManager.nightmare_mode) and (depth >= 6 or GameManager.nightmare_mode) and (depth >= 16 or randf() < 0.70):
 		_spawn_single_drop(container, "loot", "cursed_ingot", 1 + extra_qty)
 
-	if depth >= 31 and (is_elite or randf() < (0.55 if lantern_on else 0.35)):
+	if (depth >= 31 or GameManager.nightmare_mode) and (is_elite or randf() < (0.55 if lantern_on else 0.35)):
 		_spawn_single_drop(container, "loot", "abyss_shard", 1 + (1 if is_elite else 0))
 
 	var flask_chance: float = 0.22 if is_elite else 0.08

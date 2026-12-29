@@ -129,6 +129,7 @@ func start_room(depth: int, player_ref: Player) -> void:
 		_chamber_enemies.append([])
 		_chamber_activated.append(true)
 		_spawn_boss_encounter(depth, biome, markers)
+		_spawn_biome_hazards(depth, 0.0, 0)
 	else:
 		GameManager.set_ambient_mode("crypt")
 		# Multi-room Campaign floors (Option A): 2 connected chambers early, 2-3 chambers from floor 11+
@@ -143,11 +144,13 @@ func start_room(depth: int, player_ref: Player) -> void:
 
 		_spawn_chamber_destructibles(0.0)
 		_spawn_regular_chamber_wave(depth, 0, markers)
+		_spawn_biome_hazards(depth, 0.0, 0)
 
 		for c: int in range(1, total_chambers):
 			var z_off: float = -CHAMBER_SPACING_Z * float(c)
 			_spawn_chamber_destructibles(z_off)
 			_spawn_regular_chamber_wave(depth, c, markers)
+			_spawn_biome_hazards(depth, z_off, c)
 
 		if GameManager.is_shrine_floor(depth):
 			var shrine_z: float = -CHAMBER_SPACING_Z * float(total_chambers - 1) if total_chambers > 1 else 0.0
@@ -155,8 +158,9 @@ func start_room(depth: int, player_ref: Player) -> void:
 
 		var act_num: int = biome["act"] as int
 		var biome_name: String = biome["name"] as String
+		var nm_tag: String = " [PESADILLA]" if GameManager.nightmare_mode else ""
 		GameManager.banner_requested.emit(
-			"PISO %d — ACTO %d: %s" % [depth, act_num, biome_name.to_upper()],
+			"PISO %d — ACTO %d: %s%s" % [depth, act_num, biome_name.to_upper(), nm_tag],
 			"Sector de %d cámaras conectadas — Despeja cada sello" % total_chambers
 		)
 
@@ -414,8 +418,8 @@ func _spawn_regular_chamber_wave(depth: int, chamber_idx: int, markers: Array[Ma
 	var pool: Array[PackedScene] = _get_enemy_pool_for_depth(depth)
 
 	var elite_idx: int = -1
-	var elite_chance: float = clampf(0.18 + float(depth) * 0.015, 0.0, 0.85)
-	if depth >= 3 and (chamber_idx == total_chambers - 1 or randf() < elite_chance):
+	var elite_chance: float = clampf(0.18 + float(depth) * 0.015 + (0.30 if GameManager.nightmare_mode else 0.0), 0.0, 0.92)
+	if (depth >= 3 or GameManager.nightmare_mode) and (chamber_idx == total_chambers - 1 or randf() < elite_chance):
 		elite_idx = base_count - 1
 
 	var spawn_offsets: Array[Vector3] = [
@@ -477,6 +481,39 @@ func _spawn_blood_shrine(pos: Vector3 = Vector3(-4.2, 0.0, 4.4)) -> void:
 	var shrine: Node3D = BLOOD_SHRINE_SCENE.instantiate() as Node3D
 	add_child(shrine)
 	shrine.position = pos
+
+
+func _spawn_biome_hazards(depth: int, z_off: float, chamber_idx: int) -> void:
+	var act_num: int = clampi((depth - 1) / 10 + 1, 1, 5)
+	if act_num == 2:
+		for spec: Array in [[Vector3(-3.2, 0.0, z_off - 2.6), 0.0], [Vector3(3.2, 0.0, z_off + 2.0), 2.1]]:
+			var hz: BiomeHazard = BiomeHazard.new()
+			add_child(hz)
+			hz.global_position = spec[0] as Vector3
+			hz.configure("poison_vent", depth, float(spec[1]))
+	elif act_num == 3:
+		for spec: Array in [[Vector3(-3.2, 0.0, z_off + 2.0), 0.6], [Vector3(3.2, 0.0, z_off - 2.6), 2.5]]:
+			var hz: BiomeHazard = BiomeHazard.new()
+			add_child(hz)
+			hz.global_position = spec[0] as Vector3
+			hz.configure("magma_fissure", depth, float(spec[1]))
+	elif act_num == 4:
+		var totem: BloodTotem = BloodTotem.new()
+		add_child(totem)
+		totem.global_position = Vector3(-2.6 if chamber_idx % 2 == 0 else 2.6, 0.0, z_off - 1.8)
+		totem.configure(depth)
+	elif act_num == 5:
+		var ob: BiomeHazard = BiomeHazard.new()
+		add_child(ob)
+		ob.global_position = Vector3(4.6 if chamber_idx % 2 == 0 else -4.6, 0.0, z_off - 2.8)
+		ob.configure("void_obelisk", depth, 0.8)
+
+	# Nightmare Mode adds an active Void Obelisk pressure hazard in any combat act!
+	if GameManager.nightmare_mode and act_num < 5 and chamber_idx == total_chambers - 1:
+		var nm_ob: BiomeHazard = BiomeHazard.new()
+		add_child(nm_ob)
+		nm_ob.global_position = Vector3(-4.6, 0.0, z_off - 2.8)
+		nm_ob.configure("void_obelisk", depth, 1.4)
 
 
 func _activate_chamber_one() -> void:

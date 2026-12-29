@@ -43,6 +43,7 @@ var _combo_step: int = 0
 var _combo_reset_timer: float = 0.0
 var _attack_is_finisher: bool = false
 var _pending_is_backhand: bool = false
+var _pending_combo_dmg_mult: float = 1.0
 var _pending_active_time: float = BASE_ATTACK_ACTIVE_TIME
 var _pending_feel: Dictionary = {}
 var _hit_enemies_this_swing: Array[Node] = []
@@ -127,6 +128,7 @@ func _ready() -> void:
 	GameManager.stats_changed.connect(_on_stats_changed)
 	GameManager.economy_changed.connect(_sync_equipped_sword)
 	GameManager.game_over_triggered.connect(_play_death_pose)
+	GameManager.hero_leveled_up.connect(_on_hero_leveled_up)
 	_sync_equipped_sword()
 	_on_stats_changed()
 
@@ -271,6 +273,7 @@ func take_damage(amount: float, knockback_dir: Vector3) -> void:
 		return
 
 	_invulnerable_timer = HURT_IFRAMES
+	var shown_dmg: float = GameManager.get_mitigated_player_damage(amount)
 	var took_hp_damage: bool = GameManager.damage_player(amount)
 	if took_hp_damage:
 		_knockback_velocity = Vector3(knockback_dir.x, 0.0, knockback_dir.z).normalized() * 8.5
@@ -279,7 +282,7 @@ func take_damage(amount: float, knockback_dir: Vector3) -> void:
 		GameManager.request_camera_shake(0.34, 0.20)
 		_trigger_flash(_flash_material, 0.14)
 		VFX.spawn_burst(global_position + Vector3(0.0, 0.9, 0.0), Color(0.92, 0.14, 0.14, 1.0), 10, 1.7, 0.13)
-		VFX.spawn_floating_text(global_position, "-%d" % int(roundf(amount * (1.0 - minf(GameManager.damage_reduction, 0.65)))), Color(1.0, 0.28, 0.24, 1.0), false)
+		VFX.spawn_floating_text(global_position, "-%d" % int(roundf(shown_dmg)), Color(1.0, 0.28, 0.24, 1.0), false)
 		if _tilt_pivot != null:
 			var local_kn: Vector3 = visual_root.global_transform.basis.inverse() * knockback_dir.normalized()
 			var flinch_pitch: float = clampf(-local_kn.z * 22.0, -24.0, 24.0)
@@ -329,6 +332,32 @@ func take_damage(amount: float, knockback_dir: Vector3) -> void:
 func _on_stats_changed() -> void:
 	if _shield_aura != null:
 		_shield_aura.visible = GameManager.room_shield_active or GameManager.ward_totems > 0
+
+
+func _on_hero_leveled_up(new_level: int) -> void:
+	if not is_inside_tree():
+		return
+	var gold_col: Color = Color(1.0, 0.84, 0.28, 1.0)
+	VFX.spawn_ring(global_position, Color(1.0, 0.84, 0.28, 0.92), 4.2, 0.44)
+	VFX.spawn_rising_motes(global_position, gold_col, 18, 2.8)
+	VFX.spawn_floating_text(global_position + Vector3(0.0, 0.4, 0.0), "¡NIVEL %d!" % new_level, gold_col, true)
+	GameManager.request_screen_flash(Color(1.0, 0.86, 0.34, 1.0), 0.26)
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is Node3D):
+			continue
+		var en: Node3D = node as Node3D
+		var diff: Vector3 = en.global_position - global_position
+		diff.y = 0.0
+		if diff.length() <= 3.6 and en.has_method("take_damage"):
+			var push: Vector3 = diff.normalized() if diff.length() > 0.01 else _facing_dir
+			en.call("take_damage", 6.0, push * 7.5)
+	if _tilt_pivot != null:
+		if _tilt_tween != null and _tilt_tween.is_running():
+			_tilt_tween.kill()
+		_tilt_tween = create_tween()
+		_tilt_tween.set_parallel(true)
+		_tilt_pivot.scale = Vector3(1.16, 0.88, 1.16)
+		_tilt_tween.tween_property(_tilt_pivot, "scale", Vector3.ONE, 0.26).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func _build_runic_shield_aura() -> void:
@@ -816,6 +845,7 @@ func _start_attack() -> void:
 	var is_finisher: bool = (step == 2)
 	_attack_is_finisher = is_finisher
 	_pending_is_backhand = is_backhand
+	_pending_combo_dmg_mult = 1.38 if is_finisher else (0.92 if is_backhand else 1.00)
 	_pending_feel = _get_weapon_feel(GameManager.equipped_weapon_id)
 
 	var windup_time: float = maxf(0.050, (float(_pending_feel["windup"]) * (1.22 if is_finisher else 1.0)) / sqrt(speed_mult))
@@ -1049,7 +1079,7 @@ func _try_hit_body(body: Node3D) -> void:
 		if knock_dir.length_squared() < 0.001:
 			knock_dir = _facing_dir
 
-		var dmg_info: Dictionary = GameManager.compute_player_attack_damage()
+		var dmg_info: Dictionary = GameManager.compute_player_attack_damage(_pending_combo_dmg_mult)
 		var final_dmg: float = dmg_info["damage"] as float
 		var is_crit: bool = dmg_info["is_crit"] as bool
 		var weapon: Dictionary = GameManager.get_equipped_weapon()
@@ -1067,7 +1097,7 @@ func _try_hit_body(body: Node3D) -> void:
 		body.call("take_damage", final_dmg, knock_dir.normalized() * KNOCKBACK_FORCE * knock_mult)
 		var poison_dps: float = float(weapon.get("poison_dps", 0.0))
 		if poison_dps > 0.0 and body.has_method("apply_poison"):
-			body.call("apply_poison", poison_dps + float(GameManager.current_room_depth) * 0.45, 3.0)
+			body.call("apply_poison", maxf(poison_dps, GameManager.attack_damage * 0.28), 3.0)
 		var streak_col: Color = Color(1.0, 0.84, 0.30, 1.0) if (is_crit or _attack_is_finisher) else (Color(1.0, 0.82, 0.35, 1.0) if GameManager.oil_floors_left > 0 else Color(1.0, 0.93, 0.78, 1.0))
 		VFX.spawn_slash_hit(body.global_position, knock_dir, streak_col, is_crit or _attack_is_finisher)
 		if is_crit:
@@ -1258,7 +1288,7 @@ func _tint_sword_meshes(node: Node, accent: Color) -> void:
 func _trigger_ember_blast() -> void:
 	var center: Vector3 = global_position + _facing_dir * 1.9
 	var dmg: float = GameManager.attack_damage * 0.85
-	var burn_dps: float = 8.0 + float(GameManager.current_room_depth) * 0.5
+	var burn_dps: float = maxf(8.0, GameManager.attack_damage * 0.24)
 	VFX.spawn_slam_impact(center, Color(1.0, 0.42, 0.14, 0.92), 2.8)
 	VFX.spawn_burst(center + Vector3(0.0, 0.6, 0.0), Color(1.0, 0.55, 0.16, 1.0), 12, 2.2, 0.12)
 	GameManager.request_camera_shake(0.18, 0.12)
@@ -1279,7 +1309,7 @@ func _trigger_ember_blast() -> void:
 
 func _trigger_frost_wave() -> void:
 	var radius: float = 3.4
-	var dmg: float = 8.0 + float(GameManager.current_room_depth) * 0.7
+	var dmg: float = maxf(8.0, GameManager.attack_damage * 0.35)
 	GameManager.play_sfx("shield_break", 0.12)
 	VFX.spawn_ring(global_position, Color(0.36, 0.92, 1.0, 0.90), radius, 0.30)
 	VFX.spawn_burst(global_position + Vector3(0.0, 0.4, 0.0), Color(0.55, 0.95, 1.0, 1.0), 12, 2.4, 0.11)
@@ -1341,8 +1371,8 @@ func _detonate_fire_bomb(impact_pos: Vector3) -> void:
 	if not is_inside_tree():
 		return
 	var radius: float = 3.6
-	var dmg: float = 48.0 + float(GameManager.current_room_depth) * 5.0
-	var burn_dps: float = 11.0 + float(GameManager.current_room_depth) * 0.9
+	var dmg: float = maxf(48.0, roundf(GameManager.attack_damage * 1.95))
+	var burn_dps: float = maxf(11.0, GameManager.attack_damage * 0.32)
 	GameManager.play_sfx_at("heavy_slam", impact_pos, 0.06)
 	GameManager.request_camera_shake(0.32, 0.24)
 	VFX.spawn_slam_impact(impact_pos, Color(1.0, 0.38, 0.12, 0.95), radius)

@@ -39,8 +39,9 @@ func start_room(depth: int, player_ref: Player) -> void:
 
 	# Warm sanctuary rest heals 25% HP safely before continuing or challenging boss!
 	GameManager.heal_player(GameManager.max_health * 0.25)
+	var nm_note: String = " [MODO PESADILLA]" if GameManager.nightmare_mode else ""
 	var sub_msg: String = "Prepárate antes del Guardián • [E] Tienda, Artilugios y Forja" if (depth % 10 == 9) else "Descansa en la hoguera y comercia con el Mercader [E]"
-	GameManager.banner_requested.emit("PISO %d — SANTUARIO SEGURO" % depth, sub_msg)
+	GameManager.banner_requested.emit("PISO %d — SANTUARIO SEGURO%s" % [depth, nm_note], sub_msg)
 
 
 func _spawn_shop_expansion_props() -> void:

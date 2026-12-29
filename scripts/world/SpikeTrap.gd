@@ -36,7 +36,8 @@ func _physics_process(delta: float) -> void:
 				if push.length_squared() < 0.001:
 					push = Vector3.BACK
 				_snap_spikes()
-				player.take_damage(trap_damage, push.normalized())
+				var scaled_dmg: float = trap_damage * (1.0 + float(maxi(GameManager.current_room_depth - 1, 0)) * 0.04)
+				player.take_damage(scaled_dmg, push.normalized())
 				_cooldown = damage_interval
 				break
 

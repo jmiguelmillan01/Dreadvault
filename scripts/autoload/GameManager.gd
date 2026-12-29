@@ -31,10 +31,17 @@ signal camera_rotate_requested(step_delta: int)
 signal camera_zoom_requested(delta: float)
 signal control_mode_changed(mode_index: int, mode_name: String)
 signal master_volume_changed(volume_percent: int)
+signal hero_progression_changed(level: int, xp: int, xp_needed: int)
+signal hero_leveled_up(new_level: int)
+signal nightmare_mode_changed(enabled: bool)
 
 const MAX_CAMPAIGN_FLOOR: int = 50
-const BASE_MAX_HEALTH: float = 100.0
-const BASE_ATTACK_DAMAGE: float = 20.0
+const BASE_MAX_HEALTH: float = 120.0
+const BASE_ATTACK_DAMAGE: float = 22.0
+const MAX_HERO_LEVEL: int = 60
+const HERO_LEVEL_HP_BONUS: float = 3.5
+const HERO_LEVEL_DMG_RATE: float = 0.016
+const FORGE_DMG_BONUS_RATE: float = 0.10
 const BASE_MOVE_SPEED: float = 5.2
 const BASE_DASH_COOLDOWN: float = 1.2
 const MAX_RELIC_SLOTS: int = 6
@@ -42,7 +49,7 @@ const MAX_FLASKS: int = 3
 const MAX_FORGE_LEVEL: int = 10
 const MAX_FIRE_BOMBS: int = 4
 const MAX_WARD_TOTEMS: int = 2
-const FLASK_HEAL_RATIO: float = 0.38
+const FLASK_HEAL_RATIO: float = 0.40
 const FLASK_COST: int = 35
 const BASE_REROLL_COST: int = 45
 const CAMPAIGN_SAVE_PATH: String = "user://dreadvault_campaign.json"
@@ -102,6 +109,89 @@ const BIOMES: Array[Dictionary] = [
 		"ambient_color": Color(0.14, 0.08, 0.22, 1.0),
 		"torch_color": Color(0.84, 0.38, 1.0, 1.0),
 		"dir_color": Color(0.58, 0.42, 0.78, 1.0),
+	},
+]
+
+const DUNGEONS: Array[Dictionary] = [
+	{
+		"act": 1,
+		"id": "crypt",
+		"name": "Cripta del Hierro Oxidado",
+		"start_floor": 1,
+		"end_floor": 10,
+		"min_level": 1,
+		"max_rec_level": 10,
+		"hazard_title": "Trampas de Pinchos",
+		"hazard_desc": "Trampas mecánicas en pasillos y salas; esqueletos y arqueros.",
+		"boss_name": "El Carcelero del Abismo",
+		"loot_hint": "Cráneos y Puntas",
+		"accent": Color(0.72, 0.78, 0.90, 1.0),
+		"icon": "res://assets/icons/dungeons/dungeon_crypt.png",
+		"fallback_icon": "res://assets/icons/loot/loot_skeleton_skull.png",
+	},
+	{
+		"act": 2,
+		"id": "catacombs",
+		"name": "Catacumbas Pestilentes",
+		"start_floor": 11,
+		"end_floor": 20,
+		"min_level": 10,
+		"max_rec_level": 20,
+		"hazard_title": "Fosas de Plaga Tóxica",
+		"hazard_desc": "Rejillas emiten nubes verdes que envenenan y frenan a héroe y enemigos.",
+		"boss_name": "Señor del Osario",
+		"loot_hint": "Grimorios y Puntas",
+		"accent": Color(0.36, 0.90, 0.50, 1.0),
+		"icon": "res://assets/icons/dungeons/dungeon_catacombs.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_plague.png",
+	},
+	{
+		"act": 3,
+		"id": "cloister",
+		"name": "Claustro de Ceniza",
+		"start_floor": 21,
+		"end_floor": 30,
+		"min_level": 20,
+		"max_rec_level": 30,
+		"hazard_title": "Fisuras de Magma Eruptivas",
+		"hazard_desc": "Losas volcánicas estallan en fuego periódicamente; Brutes pesados.",
+		"boss_name": "Guardián de Ceniza",
+		"loot_hint": "Placas Oscuras y Lingotes",
+		"accent": Color(0.98, 0.52, 0.22, 1.0),
+		"icon": "res://assets/icons/dungeons/dungeon_cloister.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_ember.png",
+	},
+	{
+		"act": 4,
+		"id": "abyss",
+		"name": "Abismo Carmesí",
+		"start_floor": 31,
+		"end_floor": 40,
+		"min_level": 30,
+		"max_rec_level": 40,
+		"hazard_title": "Tótems de Sangre Rompibles",
+		"hazard_desc": "Obeliscos carmesí enfurecen hordas cercanas hasta que los destruyes.",
+		"boss_name": "Verdugo Carmesí",
+		"loot_hint": "Esencias y Fragmentos",
+		"accent": Color(0.95, 0.24, 0.30, 1.0),
+		"icon": "res://assets/icons/dungeons/dungeon_abyss.png",
+		"fallback_icon": "res://assets/icons/loot/loot_boss_heart.png",
+	},
+	{
+		"act": 5,
+		"id": "throne",
+		"name": "Trono del Dreadvault",
+		"start_floor": 41,
+		"end_floor": 50,
+		"min_level": 40,
+		"max_rec_level": 50,
+		"hazard_title": "Obeliscos del Vacío",
+		"hazard_desc": "Pilares arcanos descargan pulsos telegrafiados; Jefe Final Dreadlord.",
+		"boss_name": "El Soberano del Dreadvault",
+		"loot_hint": "Fragmentos del Abismo",
+		"accent": Color(0.76, 0.42, 1.0, 1.0),
+		"icon": "res://assets/icons/dungeons/dungeon_throne.png",
+		"fallback_icon": "res://assets/icons/weapons/icon_sword_abyss.png",
 	},
 ]
 
@@ -202,7 +292,7 @@ const WEAPONS: Dictionary = {
 	"crimson_vampire": {
 		"id": "crimson_vampire",
 		"title": "Hoja Vampírica Carmesí",
-		"subtitle": "+20% Daño • +2 HP Crít / +3 HP Baja • -15% Vida Máx.",
+		"subtitle": "+20% Daño • +2 HP Crít / +4 HP Baja • -15% Vida Máx.",
 		"act_req": 2,
 		"tier_tag": "VAMPÍRICA",
 		"price": 420,
@@ -216,7 +306,7 @@ const WEAPONS: Dictionary = {
 		"dash_cd_mult": 1.00,
 		"hp_mult": 0.85,
 		"crit_heal": 2.0,
-		"kill_heal": 3.0,
+		"kill_heal": 4.0,
 		"poison_dps": 0.0,
 		"brute_mult": 1.00,
 		"ember_blast": false,
@@ -402,7 +492,7 @@ const WEAPONS: Dictionary = {
 		"dash_cd_mult": 0.82,
 		"hp_mult": 1.10,
 		"crit_heal": 2.0,
-		"kill_heal": 3.0,
+		"kill_heal": 4.0,
 		"poison_dps": 0.0,
 		"brute_mult": 1.20,
 		"ember_blast": false,
@@ -621,8 +711,8 @@ const UPGRADE_POOL: Array[Dictionary] = [
 	{
 		"id": "stone_heart",
 		"title": "Corazón de Piedra",
-		"description": "+20 de vida máxima y cura 18 de vida actual.",
-		"stats": ["+20 VIDA MÁX", "+18 CURACIÓN"],
+		"description": "+25 de vida máxima y cura 22 de vida actual.",
+		"stats": ["+25 VIDA MÁX", "+22 CURACIÓN"],
 		"icon": "res://assets/icons/relics/stone_heart.png",
 		"rarity": "COMÚN",
 		"accent": Color(0.76, 0.74, 0.70, 1.0),
@@ -640,8 +730,8 @@ const UPGRADE_POOL: Array[Dictionary] = [
 	{
 		"id": "vampiric_edge",
 		"title": "Filo Vampírico",
-		"description": "Cura +2 de vida por cada enemigo derrotado.",
-		"stats": ["+2 VIDA / BAJA"],
+		"description": "Cura +3 de vida al matar (+1 por cada Acto).",
+		"stats": ["+3+ VIDA / BAJA"],
 		"icon": "res://assets/icons/relics/vampiric_edge.png",
 		"rarity": "RARA",
 		"accent": Color(0.32, 0.66, 0.94, 1.0),
@@ -677,8 +767,8 @@ const UPGRADE_POOL: Array[Dictionary] = [
 	{
 		"id": "ash_wake",
 		"title": "Estela de Ceniza",
-		"description": "Al hacer Dash liberas una onda expansiva que daña enemigos.",
-		"stats": ["ONDA 18 DAÑO", "AL HACER DASH"],
+		"description": "Al hacer Dash liberas una onda expansiva que escala con tu daño.",
+		"stats": ["ONDA 85% DAÑO", "AL HACER DASH"],
 		"icon": "res://assets/icons/relics/ash_wake.png",
 		"rarity": "ÉPICA",
 		"accent": Color(0.74, 0.36, 0.95, 1.0),
@@ -723,8 +813,8 @@ const UPGRADE_POOL: Array[Dictionary] = [
 	{
 		"id": "immortal_heart",
 		"title": "Corazón Inmortal",
-		"description": "+50 vida máx., +40% curación y +4 robo de vida al matar.",
-		"stats": ["+50 VIDA MÁX", "+4 VIDA / BAJA"],
+		"description": "+60 vida máx., +40% curación y +5+ robo de vida al matar.",
+		"stats": ["+60 VIDA MÁX", "+5+ VIDA / BAJA"],
 		"icon": "res://assets/icons/relics/immortal_heart.png",
 		"rarity": "LEGENDARIA",
 		"accent": Color(0.98, 0.74, 0.22, 1.0),
@@ -732,8 +822,8 @@ const UPGRADE_POOL: Array[Dictionary] = [
 	{
 		"id": "phantom_step",
 		"title": "Paso Fantasmal",
-		"description": "-28% enfriamiento del Dash y onda expansiva explosiva.",
-		"stats": ["-28% CD DASH", "ONDA 30 DAÑO"],
+		"description": "-28% enfriamiento del Dash y onda expansiva de gran potencia.",
+		"stats": ["-28% CD DASH", "ONDA 125% DAÑO"],
 		"icon": "res://assets/icons/relics/phantom_step.png",
 		"rarity": "LEGENDARIA",
 		"accent": Color(0.98, 0.74, 0.22, 1.0),
@@ -781,9 +871,9 @@ const SHRINE_PACTS: Array[Dictionary] = [
 	{
 		"id": "blood_power",
 		"title": "Pacto de Sangre",
-		"cost": "-25% VIDA",
-		"description": "Ganas +35% de daño de ataque permanente.",
-		"stats": ["+35% DAÑO"],
+		"cost": "-22% VIDA",
+		"description": "Ganas +28% de daño de ataque permanente.",
+		"stats": ["+28% DAÑO"],
 		"icon": "res://assets/icons/pacts/blood_power.png",
 		"accent": Color(0.90, 0.18, 0.18, 1.0),
 	},
@@ -843,6 +933,12 @@ var equipped_weapon_id: String = "iron_sword"
 var owned_weapons: Dictionary = {"iron_sword": true}
 var weapon_levels: Dictionary = {"iron_sword": 0}
 var highest_unlocked_act: int = 1
+var hero_level: int = 1
+var hero_xp: int = 0
+var run_xp_gained: int = 0
+var completed_acts: Dictionary = {}
+var selected_dungeon_act: int = 1
+var nightmare_mode: bool = false
 var _pending_replace_upgrade: Dictionary = {}
 var is_in_shop: bool = false
 
@@ -884,7 +980,7 @@ func _ready() -> void:
 	recalculate_stats()
 
 
-func _apply_run_reset_fields(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
+func _apply_run_reset_fields(start_floor: int = 1, keep_campaign_gear: bool = true, p_nightmare: int = -1) -> void:
 	if not keep_campaign_gear:
 		gold = 0
 		boss_cores = 0
@@ -892,7 +988,17 @@ func _apply_run_reset_fields(start_floor: int = 1, keep_campaign_gear: bool = tr
 		equipped_weapon_id = "iron_sword"
 		owned_weapons = {"iron_sword": true}
 		weapon_levels = {"iron_sword": 0}
+		hero_level = 1
+		hero_xp = 0
+		completed_acts.clear()
+		selected_dungeon_act = clampi((start_floor - 1) / 10 + 1, 1, 5)
+		nightmare_mode = false
+	if p_nightmare == 0:
+		nightmare_mode = false
+	elif p_nightmare == 1:
+		nightmare_mode = true
 
+	run_xp_gained = 0
 	active_relics.clear()
 	shrine_damage_bonus = 0.0
 	flask_charges = 2
@@ -910,6 +1016,7 @@ func _apply_run_reset_fields(start_floor: int = 1, keep_campaign_gear: bool = tr
 	_set_ambient_ducked(false)
 
 	current_room_depth = maxi(start_floor, 1)
+	selected_dungeon_act = clampi((current_room_depth - 1) / 10 + 1, 1, 5)
 	enemies_remaining = 0
 	enemies_killed = 0
 	bosses_defeated = 0
@@ -927,20 +1034,78 @@ func _apply_run_reset_fields(start_floor: int = 1, keep_campaign_gear: bool = tr
 	get_tree().paused = false
 
 
-func prepare_run_state(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
-	_apply_run_reset_fields(start_floor, keep_campaign_gear)
+func prepare_run_state(start_floor: int = 1, keep_campaign_gear: bool = true, p_nightmare: int = -1) -> void:
+	_apply_run_reset_fields(start_floor, keep_campaign_gear, p_nightmare)
 
 
-func reset_run(start_floor: int = 1, keep_campaign_gear: bool = true) -> void:
-	_apply_run_reset_fields(start_floor, keep_campaign_gear)
+func reset_run(start_floor: int = 1, keep_campaign_gear: bool = true, p_nightmare: int = -1) -> void:
+	_apply_run_reset_fields(start_floor, keep_campaign_gear, p_nightmare)
 
 	stats_changed.emit()
 	economy_changed.emit()
+	hero_progression_changed.emit(hero_level, hero_xp, get_xp_for_next_level())
+	nightmare_mode_changed.emit(nightmare_mode)
 	room_changed.emit(current_room_depth)
 	enemies_count_changed.emit(0)
 	dash_cooldown_changed.emit(1.0)
 	boss_defeated.emit()
 	run_restarted.emit()
+
+
+func get_xp_for_next_level(lvl: int = -1) -> int:
+	var use_lvl: int = hero_level if lvl <= 0 else lvl
+	var step: float = float(maxi(use_lvl - 1, 0))
+	return int(roundf(90.0 + step * 45.0 + pow(step, 1.28) * 14.0))
+
+
+func get_dungeon_info(act_num: int = -1) -> Dictionary:
+	var act: int = clampi((current_room_depth - 1) / 10 + 1 if act_num <= 0 else act_num, 1, DUNGEONS.size())
+	return DUNGEONS[act - 1]
+
+
+func is_act_nightmare_unlocked(act_num: int) -> bool:
+	return bool(completed_acts.get(str(act_num), false)) or highest_unlocked_act > act_num
+
+
+func set_nightmare_mode(enabled: bool) -> void:
+	nightmare_mode = enabled
+	nightmare_mode_changed.emit(nightmare_mode)
+	recalculate_stats()
+	save_campaign_progress()
+
+
+func get_effective_enemy_depth(floor_num: int = -1) -> int:
+	var f: int = current_room_depth if floor_num <= 0 else floor_num
+	if nightmare_mode:
+		return maxi(f, maxi(hero_level + 2, 26))
+	return f
+
+
+func add_hero_xp(amount: int) -> int:
+	if amount <= 0:
+		return hero_level
+	hero_xp += amount
+	run_xp_gained += amount
+	var leveled: bool = false
+	while hero_level < MAX_HERO_LEVEL:
+		var need: int = get_xp_for_next_level(hero_level)
+		if hero_xp < need:
+			break
+		hero_xp -= need
+		hero_level += 1
+		leveled = true
+		recalculate_stats()
+		if not is_game_over:
+			heal_player(max_health * 0.30)
+		hero_leveled_up.emit(hero_level)
+		play_sfx("upgrade_pick", 0.04)
+		banner_requested.emit("¡NIVEL DE HÉROE %d!" % hero_level, "+3.5 Vida Máx • +1.6% Daño • +30% Curación")
+	if hero_level >= MAX_HERO_LEVEL:
+		hero_xp = mini(hero_xp, get_xp_for_next_level(MAX_HERO_LEVEL))
+	hero_progression_changed.emit(hero_level, hero_xp, get_xp_for_next_level())
+	if leveled:
+		save_campaign_progress()
+	return hero_level
 
 
 func get_biome_data(floor_num: int = -1) -> Dictionary:
@@ -989,12 +1154,13 @@ func is_shrine_floor(floor_num: int = -1) -> bool:
 
 func on_room_entered() -> void:
 	var act_num: int = clampi((current_room_depth - 1) / 10 + 1, 1, 5)
+	selected_dungeon_act = act_num
 	if act_num > highest_unlocked_act:
 		highest_unlocked_act = act_num
 		save_campaign_progress()
 	if has_runic_shield:
 		room_shield_active = true
-		stats_changed.emit()
+	recalculate_stats()
 
 
 func set_enemies_remaining(count: int) -> void:
@@ -1010,6 +1176,11 @@ func register_enemy_killed(was_boss: bool = false) -> void:
 		heal_player(total_kill_heal)
 	if was_boss:
 		bosses_defeated += 1
+		var cleared_act: int = clampi((current_room_depth - 1) / 10 + 1, 1, 5)
+		completed_acts[str(cleared_act)] = true
+		if cleared_act < 5 and highest_unlocked_act <= cleared_act:
+			highest_unlocked_act = cleared_act + 1
+		save_campaign_progress()
 		if _ambient_player != null:
 			var tw_end: Tween = create_tween()
 			tw_end.set_parallel(true)
@@ -1044,6 +1215,9 @@ func request_screen_flash(color: Color, intensity: float = 0.45) -> void:
 
 func notify_room_cleared() -> void:
 	play_sfx("door_unlock", 0.04)
+	if not is_merchant_floor(current_room_depth):
+		var base_clear_xp: float = float(24 + get_effective_enemy_depth() * 5) * (1.65 if nightmare_mode else 1.0)
+		add_hero_xp(int(roundf(base_clear_xp)))
 	room_cleared.emit(current_room_depth)
 	if is_final_boss_floor() and not endless_mode and not is_victory_shown:
 		is_victory_shown = true
@@ -1062,8 +1236,8 @@ func continue_endless_mode() -> void:
 	banner_requested.emit("MODO INFINITO ACTIVADO", "Abre el Cofre Real [E] y desciende más allá del Piso 50")
 
 
-func compute_player_attack_damage() -> Dictionary:
-	var dmg: float = attack_damage
+func compute_player_attack_damage(combo_mult: float = 1.0) -> Dictionary:
+	var dmg: float = attack_damage * combo_mult
 	if berserk_bonus > 0.0 and current_health < max_health * 0.45:
 		dmg *= (1.0 + berserk_bonus)
 	var is_crit: bool = randf() < crit_chance
@@ -1071,6 +1245,10 @@ func compute_player_attack_damage() -> Dictionary:
 		dmg *= 1.75
 		register_crit_landed()
 	return {"damage": dmg, "is_crit": is_crit}
+
+
+func get_mitigated_player_damage(amount: float) -> float:
+	return maxf(1.0, amount * enemy_damage_mult * (1.0 - minf(damage_reduction, 0.50)))
 
 
 func damage_player(amount: float) -> bool:
@@ -1092,7 +1270,7 @@ func damage_player(amount: float) -> bool:
 		banner_requested.emit("TÓTEM ESCUDO", "¡Barrera portátil absorbió el impacto!")
 		return false
 
-	var mitigated: float = maxf(1.0, amount * enemy_damage_mult * (1.0 - minf(damage_reduction, 0.50)))
+	var mitigated: float = get_mitigated_player_damage(amount)
 	current_health = maxf(current_health - mitigated, 0.0)
 	request_screen_flash(Color(0.88, 0.10, 0.10, 1.0), 0.48)
 	stats_changed.emit()
@@ -1235,7 +1413,9 @@ func recalculate_stats() -> void:
 	var prev_max: float = max_health
 	var w: Dictionary = get_equipped_weapon()
 	var forge_lvl: int = get_weapon_level(equipped_weapon_id)
-	var forge_mult: float = 1.0 + float(forge_lvl) * 0.12
+	var forge_mult: float = 1.0 + float(forge_lvl) * FORGE_DMG_BONUS_RATE
+	var lvl_f: float = float(maxi(hero_level - 1, 0))
+	var act_bonus: float = float(clampi((current_room_depth - 1) / 10, 0, 4))
 
 	var bonus_dmg: float = shrine_damage_bonus + (0.25 if oil_floors_left > 0 else 0.0)
 	var bonus_hp: float = 0.0
@@ -1246,24 +1426,24 @@ func recalculate_stats() -> void:
 	var bonus_dr: float = 0.0
 	var bonus_lifesteal: float = 0.0
 	var dash_cd_mult: float = float(w.get("dash_cd_mult", 1.0))
-	var shockwave_dmg: float = 0.0
+	var shockwave_mult: float = 0.0
 	var b_bonus: float = 0.0
 	var shield_flag: bool = false
 	var e_dmg_mult: float = 1.0
-	var g_mult: float = 1.50 if lantern_floors_left > 0 else 1.0
+	var g_mult: float = (1.50 if lantern_floors_left > 0 else 1.0) + (0.45 if nightmare_mode else 0.0)
 	var hp_mult: float = float(w.get("hp_mult", 1.0))
 
 	for r: Dictionary in active_relics:
 		match str(r.get("id", "")):
 			"sharp_edge": bonus_dmg += 0.12
 			"light_boots": bonus_speed += 0.10
-			"stone_heart": bonus_hp += 20.0
+			"stone_heart": bonus_hp += 25.0
 			"quick_reflexes": dash_cd_mult *= 0.85
-			"vampiric_edge": bonus_lifesteal += 2.0
+			"vampiric_edge": bonus_lifesteal += 3.0 + act_bonus
 			"hawkeye": bonus_crit += 0.12
 			"steel_frenzy": bonus_atk_spd += 0.14
 			"tempered_armor": bonus_dr += 0.10
-			"ash_wake": shockwave_dmg += 18.0
+			"ash_wake": shockwave_mult += 0.85
 			"long_blade": bonus_range += 0.20
 			"berserk_fury": b_bonus += 0.28
 			"runic_shield": shield_flag = true
@@ -1271,11 +1451,11 @@ func recalculate_stats() -> void:
 				bonus_dmg += 0.28
 				bonus_crit += 0.15
 			"immortal_heart":
-				bonus_hp += 50.0
-				bonus_lifesteal += 4.0
+				bonus_hp += 60.0
+				bonus_lifesteal += 5.0 + act_bonus
 			"phantom_step":
 				dash_cd_mult *= 0.72
-				shockwave_dmg += 30.0
+				shockwave_mult += 1.25
 			"sovereign_wrath":
 				bonus_dmg += 0.22
 				bonus_atk_spd += 0.18
@@ -1291,13 +1471,13 @@ func recalculate_stats() -> void:
 				g_mult += 0.50
 				e_dmg_mult += 0.18
 
-	max_health = maxf(40.0, roundf((BASE_MAX_HEALTH + bonus_hp) * hp_mult))
+	max_health = maxf(40.0, roundf((BASE_MAX_HEALTH + lvl_f * HERO_LEVEL_HP_BONUS + bonus_hp) * hp_mult))
 	if current_health > max_health:
 		current_health = max_health
 	elif max_health > prev_max and prev_max > 0.0:
 		current_health = minf(max_health, current_health + (max_health - prev_max) * 0.5)
 
-	attack_damage = roundf(BASE_ATTACK_DAMAGE * float(w.get("dmg_mult", 1.0)) * forge_mult * (1.0 + bonus_dmg) * 10.0) / 10.0
+	attack_damage = roundf(BASE_ATTACK_DAMAGE * float(w.get("dmg_mult", 1.0)) * forge_mult * (1.0 + lvl_f * HERO_LEVEL_DMG_RATE + bonus_dmg) * 10.0) / 10.0
 	move_speed = clampf(BASE_MOVE_SPEED * (1.0 + bonus_speed), 3.6, 9.2)
 	dash_cooldown = clampf(BASE_DASH_COOLDOWN * dash_cd_mult, 0.38, 1.5)
 	attack_speed_mult = clampf(float(w.get("speed_mult", 1.0)) + bonus_atk_spd, 0.65, 2.15)
@@ -1305,7 +1485,7 @@ func recalculate_stats() -> void:
 	crit_chance = clampf(0.05 + bonus_crit, 0.0, 0.75)
 	lifesteal_on_kill = bonus_lifesteal
 	damage_reduction = clampf(bonus_dr, 0.0, 0.50)
-	dash_shockwave_damage = shockwave_dmg
+	dash_shockwave_damage = roundf(maxf(18.0, attack_damage * shockwave_mult)) if shockwave_mult > 0.0 else 0.0
 	berserk_bonus = b_bonus
 	has_runic_shield = shield_flag
 	enemy_damage_mult = e_dmg_mult
@@ -1680,6 +1860,11 @@ func buy_shop_relic(upgrade_id: String, price: int) -> bool:
 func save_campaign_progress() -> void:
 	var data: Dictionary = {
 		"highest_unlocked_act": highest_unlocked_act,
+		"hero_level": hero_level,
+		"hero_xp": hero_xp,
+		"completed_acts": completed_acts,
+		"selected_dungeon_act": selected_dungeon_act,
+		"nightmare_mode": nightmare_mode,
 		"owned_weapons": owned_weapons,
 		"weapon_levels": weapon_levels,
 		"equipped_weapon_id": equipped_weapon_id,
@@ -1710,6 +1895,12 @@ func load_campaign_progress() -> void:
 		return
 	var d: Dictionary = parsed as Dictionary
 	highest_unlocked_act = clampi(int(d.get("highest_unlocked_act", 1)), 1, 5)
+	hero_level = clampi(int(d.get("hero_level", 1)), 1, MAX_HERO_LEVEL)
+	hero_xp = maxi(int(d.get("hero_xp", 0)), 0)
+	if d.get("completed_acts") is Dictionary:
+		completed_acts = (d["completed_acts"] as Dictionary).duplicate()
+	selected_dungeon_act = clampi(int(d.get("selected_dungeon_act", highest_unlocked_act)), 1, highest_unlocked_act)
+	nightmare_mode = bool(d.get("nightmare_mode", false)) and is_act_nightmare_unlocked(selected_dungeon_act)
 	if d.get("owned_weapons") is Dictionary:
 		owned_weapons = (d["owned_weapons"] as Dictionary).duplicate()
 		owned_weapons["iron_sword"] = true
@@ -1848,7 +2039,7 @@ func _finalize_relic_equip(found: Dictionary, close_modal: bool) -> void:
 
 func _apply_relic_instant_heal(uid: String) -> void:
 	if uid == "stone_heart":
-		heal_player(18.0)
+		heal_player(22.0)
 	elif uid == "immortal_heart":
 		heal_player(max_health * 0.40)
 
@@ -1867,12 +2058,12 @@ func apply_shrine_pact(pact_id: String) -> void:
 	get_tree().paused = false
 	match pact_id:
 		"blood_power":
-			var sacrifice: float = maxf(1.0, floorf(current_health * 0.25))
+			var sacrifice: float = maxf(1.0, floorf(current_health * 0.22))
 			current_health = maxf(1.0, current_health - sacrifice)
-			shrine_damage_bonus += 0.22
+			shrine_damage_bonus += 0.28
 			recalculate_stats()
 			play_sfx("shrine_pact", 0.04)
-			banner_requested.emit("PACTO DE SANGRE SELLADO", "+22% de Daño permanente por tu ofrenda")
+			banner_requested.emit("PACTO DE SANGRE SELLADO", "+28% de Daño permanente por tu ofrenda")
 		"chalice_heal":
 			heal_player(max_health * 0.55)
 			play_sfx("upgrade_pick", 0.04)

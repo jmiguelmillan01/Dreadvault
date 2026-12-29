@@ -3,42 +3,48 @@
 [ext_resource type="Script" path="res://scripts/ui/HUD.gd" id="1_hud_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
-bg_color = Color(0.1, 0.08, 0.11, 0.9)
+bg_color = Color(0.08, 0.055, 0.085, 0.94)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.36, 0.28, 0.22, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+border_color = Color(0.76, 0.58, 0.28, 0.94)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+shadow_color = Color(0, 0, 0, 0.55)
+shadow_size = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
-bg_color = Color(0.68, 0.13, 0.13, 1)
+bg_color = Color(0.74, 0.14, 0.16, 1)
+border_width_top = 1
+border_color = Color(0.96, 0.42, 0.38, 0.65)
 corner_radius_top_left = 3
 corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dash_bg"]
-bg_color = Color(0.09, 0.08, 0.11, 0.85)
+bg_color = Color(0.06, 0.07, 0.11, 0.92)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.3, 0.33, 0.4, 1)
+border_color = Color(0.42, 0.62, 0.84, 0.88)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dash_fill"]
+bg_color = Color(0.28, 0.58, 0.86, 1)
+border_width_top = 1
+border_color = Color(0.62, 0.86, 1, 0.55)
 corner_radius_top_left = 3
 corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dash_fill"]
-bg_color = Color(0.32, 0.54, 0.72, 1)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_right = 2
-corner_radius_bottom_left = 2
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_fill"]
 bg_color = Color(0.84, 0.14, 0.18, 1)
@@ -144,10 +150,10 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
 [node name="HPBar" type="ProgressBar" parent="MarginContainer/TopLeft"]
-custom_minimum_size = Vector2(300, 28)
+custom_minimum_size = Vector2(304, 30)
 layout_mode = 2
 theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
 theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
@@ -161,15 +167,19 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.96, 0.92, 0.86, 1)
+theme_override_colors/font_color = Color(0.98, 0.94, 0.88, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 14
 text = "VIDA  100 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="DashBar" type="ProgressBar" parent="MarginContainer/TopLeft"]
-custom_minimum_size = Vector2(300, 18)
+custom_minimum_size = Vector2(262, 17)
 layout_mode = 2
+size_flags_horizontal = 0
 theme_override_styles/background = SubResource("StyleBoxFlat_dash_bg")
 theme_override_styles/fill = SubResource("StyleBoxFlat_dash_fill")
 value = 100.0
@@ -182,23 +192,30 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.92, 0.95, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.7)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 10
 text = "DASH LISTO [ESPACIO]"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="StatsLabel" type="Label" parent="MarginContainer/TopLeft"]
+modulate = Color(1, 1, 1, 0.72)
+custom_minimum_size = Vector2(262, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.7, 0.62, 1)
-theme_override_font_sizes/font_size = 13
+size_flags_horizontal = 0
+theme_override_colors/font_color = Color(0.8, 0.78, 0.74, 1)
+theme_override_font_sizes/font_size = 11
 text = "DMG: 20 | VEL: 6.0 | CRIT: 5%"
 
 [node name="ShieldLabel" type="Label" parent="MarginContainer/TopLeft"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 0
 theme_override_colors/font_color = Color(0.38, 0.9, 1, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "◆ ESCUDO RÚNICO ACTIVO"
 
 [node name="TopRight" type="VBoxContainer" parent="MarginContainer"]
@@ -231,11 +248,12 @@ horizontal_alignment = 2
 
 [node name="ControlsHint" type="Label" parent="MarginContainer"]
 layout_mode = 2
-size_flags_horizontal = 0
+size_flags_horizontal = 4
 size_flags_vertical = 8
-theme_override_colors/font_color = Color(0.66, 0.62, 0.56, 0.85)
-theme_override_font_sizes/font_size = 12
-text = "WASD: Mover  |  Clic/J: Atacar  |  Espacio: Dash  |  Q: Frasco  |  E: Usar  |  M: Control  |  V/Z/X: Vista  |  ESC: Pausa"
+theme_override_colors/font_color = Color(0.72, 0.68, 0.64, 0.6)
+theme_override_font_sizes/font_size = 11
+text = "WASD: Mover  •  Clic/J: Atacar  •  Espacio: Dash  •  F: Bomba  •  E: Usar  •  Tab: Stats"
+horizontal_alignment = 1
 
 [node name="BossBarContainer" type="VBoxContainer" parent="."]
 visible = false
@@ -339,7 +357,14 @@ layout_mode = 2
 theme_override_constants/separation = 20
 alignment = 1
 
-[node name="CancelButton" type="Button" parent="UpgradeOverlay/CenterBox/VBox"]
+[node name="BottomActionBar" type="MarginContainer" parent="UpgradeOverlay/CenterBox/VBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_bottom = 4
+
+[node name="CancelButton" type="Button" parent="UpgradeOverlay/CenterBox/VBox/BottomActionBar"]
 visible = false
 layout_mode = 2
 size_flags_horizontal = 4
